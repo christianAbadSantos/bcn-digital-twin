@@ -3,6 +3,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { CENTER, PORT_BOUNDS, PORT_PINS, PORT_POLY, RAIL_LINES } from './geo.js'
 import { PORT_BIM, PORT_BIM_CATALOG } from './portBim.js'
+import ExportarEntorno from './ExportarEntorno.jsx'
 import { EPIGRAFES, GUIA, TIPOLOGIAS } from '../shared/pde.js'
 import { createMetroLayer } from './metroLayer.js'
 import { createTreesLayer } from './treesLayer.js'
@@ -142,7 +143,7 @@ const FILL_COLOR = ['step', ['get', 'n'], '#0ca30c', 50, '#fab219', 80, '#ec835a
 const FRACCIO_ES = { Rebuig: 'Resto', Envasos: 'Envases', Paper: 'Papel y cartón', Vidre: 'Vidrio', Organica: 'Orgánica' }
 const FRACCIO_TINT = { Rebuig: '#6b7280', Envasos: '#e2b100', Paper: '#2a78d6', Vidre: '#0ca30c', Organica: '#8a5a2b' }
 
-export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick }) {
+export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar }) {
   const box = useRef(null)
   const mapRef = useRef(null)
   const liveRef = useRef(live)
@@ -759,6 +760,7 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div ref={box} style={{ position: 'absolute', inset: 0 }} />
       <div ref={labelsBox} className="train-pins" />
+      {exportar && ready && mapRef.current && <ExportarEntorno map={mapRef.current} onClose={onCerrarExportar} />}
       {layers.agua && agua?.r && agua.r.mmh > 0 && <div className="rain-fx" style={{ '--rain': Math.min(1, 0.25 + agua.r.mmh / 120) }} aria-hidden="true" />}
       <div className="badge">
         Mapa: OpenStreetMap vía OpenFreeMap · Relieve: ICGC 5 m{layers.sat ? ' · Ortofoto: ICGC' : ''} · Radar: RainViewer · Accidentes: reales 2024 (Guàrdia Urbana) · Tráfico, metro y puerto: simulados

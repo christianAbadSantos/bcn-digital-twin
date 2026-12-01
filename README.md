@@ -52,6 +52,23 @@ Aplicación propia en **[/cde/](https://bcn-digital-twin.pages.dev/cde/)**, cone
 
 El CDE publica sus modelos publicados en `/cde/publicados.json`. El gemelo los lee y los dibuja en el mapa (capa *Edificios BIM (CDE)*), con un enlace de vuelta al CDE.
 
+### Exportar entorno 3D
+
+Es una alternativa gratuita a Cadmapper y TopoExport. En el mapa, el botón **Exportar entorno 3D** descarga una zona cuadrada de hasta 2 × 2 km (4 km²). Incluye:
+
+- edificios con su altura de OpenStreetMap, apoyados en el relieve;
+- la malla del relieve del ICGC (5–10 m);
+- calles;
+- árboles del inventario municipal.
+
+Se puede descargar en **DXF** (R12, con capas para AutoCAD y Rhino), **OBJ** (Blender, Rhino y SketchUp) o **STL** (impresión 3D). Las coordenadas pueden ser locales o UTM 31N ETRS89.
+
+- Lógica y exportadores: `shared/entorno.js`, con tests.
+- Datos: `src/entornoDatos.js`.
+- Spec: `docs/specs/exportar-entorno.md`.
+
+La descarga de teselas que comparte con la Escena 3D está en `src/teselas.js`.
+
 ### Obra 4D/5D
 
 La pestaña *Obra 4D/5D* del CDE muestra cómo avanza la obra sobre el modelo IFC.

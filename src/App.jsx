@@ -72,6 +72,7 @@ export default function App() {
   const rodalies = useRodalies()
   const reports = useReports()
   const [picking, setPicking] = useState(false) // eligiendo punto para un reporte
+  const [exportar, setExportar] = useState(false) // panel de exportación del entorno 3D
   const [reportPoint, setReportPoint] = useState(null)
   const emergency = useEmergency(liveRaw?.zones)
   const residus = useResidus()
@@ -216,6 +217,7 @@ export default function App() {
           <div className="toolbar">
             {view === 'map' && <ReportButton picking={picking} onStart={() => setPicking(true)} onCancel={() => setPicking(false)} />}
             {view === 'map' && <button className="chip" onClick={() => setFocus({ port: true, t: Date.now() })}>Encuadrar puerto</button>}
+            {view === 'map' && <button className={`chip ${exportar ? 'on' : ''}`} onClick={() => setExportar((x) => !x)} title="Descarga edificios, relieve, calles y árboles de una zona en DXF, OBJ o STL">Exportar entorno 3D</button>}
             {chips.map((k) => (
               <button key={k} className={`chip ${layers[k] ? 'on' : ''}`} onClick={() => toggle(k)}>{CHIPS[k]}</button>
             ))}
@@ -227,7 +229,7 @@ export default function App() {
           ) : (
             <Suspense fallback={<div className="gate"><div className="card">Cargando vista…</div></div>}>
               {view === 'map' ? (
-                <MapTwin data={data} hour={hour} layers={layers} live={live} emergency={emergency} residus={layers.res ? residus : null} resFraccio={resFraccio} urbanisme={urbanisme} onUrbPick={(p) => { urbanisme.tria(p); setTab('urb') }} agua={layers.agua ? agua : null} onAguaPick={(c) => { agua.setSel(c); if (!layers.urb) setTab('agua') }} flota={layers.flota ? flota : null} onFlotaPick={(id) => { flota.setSelId(id); setTab('flota') }} focus={focus} route={tab === 'ruta' ? route : null} tilesUrl={TILES3D_URL} googleKey={GOOGLE_KEY} tier={TIER.key}
+                <MapTwin data={data} hour={hour} layers={layers} live={live} emergency={emergency} residus={layers.res ? residus : null} resFraccio={resFraccio} urbanisme={urbanisme} onUrbPick={(p) => { urbanisme.tria(p); setTab('urb') }} agua={layers.agua ? agua : null} onAguaPick={(c) => { agua.setSel(c); if (!layers.urb) setTab('agua') }} flota={layers.flota ? flota : null} onFlotaPick={(id) => { flota.setSelId(id); setTab('flota') }} focus={focus} route={tab === 'ruta' ? route : null} tilesUrl={TILES3D_URL} googleKey={GOOGLE_KEY} tier={TIER.key} exportar={exportar} onCerrarExportar={() => setExportar(false)}
                   picking={picking} onPick={(p) => { setPicking(false); setReportPoint(p) }} />
               ) : (
                 <ThreeTwin data={data} hour={hour} layers={layers} live={live} />
