@@ -153,6 +153,14 @@ dotnet run --project src/Residus.Api
 
 Sin backend, la web usa el mismo motor en el navegador y lo indica en el panel *Fuentes*.
 
+## Cómo se trabaja: specs, issues y agente
+
+Cada funcionalidad empieza por una spec en [docs/specs/](docs/specs/) con la [plantilla](docs/specs/PLANTILLA.md): problema, solución, fuera de alcance y tareas pequeñas, cada una con su test.
+
+1. **Spec:** `/spec <idea>` en Claude Code entrevista, escribe la spec y la sube a main.
+2. **Issues:** una por tarea, con el título `[agente] …`, el enlace a la spec y sus dependencias (`Depende de #N`).
+3. **Agente:** el agente *Issues → PR* las recoge a las 8:00, 14:00 y 20:00. Hace cada tarea con TDD (test que falla, código, revisión) y abre un PR que cierra la issue. Nunca toca main: los PR se revisan y se fusionan a mano.
+
 ## Documentación
 
 - [Guía técnica](docs/GUIA-TECNICA.md): cada módulo en detalle, origen y límites de los datos, despliegue en Cloudflare (D1, R2, secretos) y estructura del código.
