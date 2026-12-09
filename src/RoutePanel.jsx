@@ -36,7 +36,7 @@ export default function RoutePanel({ sel, setSel, route, live }) {
               <div className="muted">{o.reasons.join(' · ')}</div>
             </div>
           ))}
-          <p className="note">Distancias en línea recta con factores de rodeo; metro con red esquemática. Es una demo, no un planificador real.</p>
+          <p className="note">Distancias en línea recta con factores de rodeo; metro con red esquemática. La bici va por la red real de carriles bici (Open Data BCN) y se dibuja en el mapa con su recorrido. Es una demo, no un planificador real.</p>
         </>
       )}
     </div>

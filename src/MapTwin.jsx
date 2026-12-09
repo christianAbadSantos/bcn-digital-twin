@@ -14,6 +14,8 @@ import { DEPOSITS, ESTAT_COLOR } from './agua.jsx'
 import { GATEWAYS } from '../shared/lorawan.js'
 import { hhmm as hhmmMin } from '../shared/flota.js'
 import { localToLonLat } from './hospitalGeo.js'
+import { COLOR_TIPO, NOM_TIPO } from './useBici.js'
+import { BANDAS, CONTAMINANTES, NOM_CONT } from '../shared/aire.js'
 
 // edificios publicados en el entorno común de datos (otra aplicación): /cde/publicados.json
 const CDE_URL = import.meta.env.VITE_CDE_URL || '/cde/'
@@ -68,6 +70,8 @@ const GROUPS = {
   urb: ['urb-fill', 'urb-line', 'urb-sel', 'cat-parcel', 'bld-sel'],
   agua: ['agua-fill', 'agua-line', 'agua-sel', 'agua-dep-halo', 'agua-dep', 'agua-dep-lbl'],
   bim: ['bim-ext', 'bim-lbl'],
+  bici: ['bici-carril'],
+  aire: ['aire-halo', 'aire-dot', 'aire-lbl'],
   flota: ['fl-route', 'fl-link', 'fl-gw', 'fl-gw-lbl', 'fl-inc-halo', 'fl-inc', 'fl-stop', 'fl-stop-lbl', 'fl-depot', 'fl-depot-lbl', 'fl-truck', 'fl-truck-lbl'],
 }
 
@@ -143,7 +147,7 @@ const FILL_COLOR = ['step', ['get', 'n'], '#0ca30c', 50, '#fab219', 80, '#ec835a
 const FRACCIO_ES = { Rebuig: 'Resto', Envasos: 'Envases', Paper: 'Papel y cartón', Vidre: 'Vidrio', Organica: 'Orgánica' }
 const FRACCIO_TINT = { Rebuig: '#6b7280', Envasos: '#e2b100', Paper: '#2a78d6', Vidre: '#0ca30c', Organica: '#8a5a2b' }
 
-export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar }) {
+export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar, bici }) {
   const box = useRef(null)
   const mapRef = useRef(null)
   const liveRef = useRef(live)
@@ -424,9 +428,30 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
       pop('fl-depot', (p) => `${p.nom} · base de la flota (empresa simulada)`)
       map.on('click', 'fl-truck', (e) => flPickRef.current?.(e.features[0].properties.id))
 
+      // ---- carriles bici (Open Data BCN): red por tipo y, a petición, las zonas a más de 300 m de un carril
+      map.addSource('bici-lejos', { type: 'geojson', data: EMPTY })
+      map.addLayer({ id: 'bici-lejos', type: 'fill', source: 'bici-lejos', layout: { visibility: 'none' }, paint: { 'fill-color': '#d97706', 'fill-opacity': 0.28 } })
+      map.addSource('bici-carril', { type: 'geojson', data: EMPTY })
+      map.addLayer({ id: 'bici-carril', type: 'line', source: 'bici-carril', layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'tipo'], 'bidireccional', COLOR_TIPO.bidireccional, 'unidireccional', COLOR_TIPO.unidireccional, COLOR_TIPO.otro], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, ['match', ['get', 'tipo'], 'bidireccional', 2.2, 1.4], 16, ['match', ['get', 'tipo'], 'bidireccional', 6, 4]] } })
+      map.on('click', 'bici-carril', (e) => {
+        const p = e.features[0].properties
+        new maplibregl.Popup({ closeButton: false, maxWidth: '300px' }).setLngLat(e.lngLat).setText(`${p.nombre || 'Carril bici'} · ${NOM_TIPO[p.tipo] || p.tipo} · ${Number(p.m).toLocaleString('es')} m · Open Data BCN (CC BY 4.0)`).addTo(map)
+      })
+      map.on('mouseenter', 'bici-carril', () => (map.getCanvas().style.cursor = 'pointer'))
+      map.on('mouseleave', 'bici-carril', () => (map.getCanvas().style.cursor = pickRef.current ? 'crosshair' : ''))
+
+      // ---- calidad del aire (XVPCA, real): estaciones coloreadas por el índice europeo
+      map.addSource('aire', { type: 'geojson', data: EMPTY })
+      map.addLayer({ id: 'aire-halo', type: 'circle', source: 'aire', filter: ['>=', ['get', 'banda'], 3], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 14, 15, 26], 'circle-color': ['get', 'color'], 'circle-opacity': 0.25 } })
+      map.addLayer({ id: 'aire-dot', type: 'circle', source: 'aire', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 6, 15, 11], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#1f2937', 'circle-stroke-width': 1.5 } })
+      map.addLayer({ id: 'aire-lbl', type: 'symbol', source: 'aire', minzoom: 12.5, layout: { 'text-field': ['concat', ['get', 'estacion'], ' · ', ['get', 'nomBanda']], 'text-size': 10.5, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, 1.4], 'text-anchor': 'top' }, paint: { 'text-color': '#1f2937', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } })
+      map.on('click', 'aire-dot', (e) => new maplibregl.Popup({ closeButton: true, maxWidth: '300px' }).setLngLat(e.lngLat).setHTML(e.features[0].properties.info).addTo(map))
+      map.on('mouseenter', 'aire-dot', () => (map.getCanvas().style.cursor = 'pointer'))
+      map.on('mouseleave', 'aire-dot', () => (map.getCanvas().style.cursor = pickRef.current ? 'crosshair' : ''))
+
       // ruta recomendada
       map.addSource('route', { type: 'geojson', data: EMPTY })
-      map.addLayer({ id: 'route-line', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#6250d6', 'line-width': 5, 'line-dasharray': [1.5, 1.2] } })
+      map.addLayer({ id: 'route-line', type: 'line', source: 'route', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#6250d6', 'line-width': ['case', ['==', ['get', 'bici'], true], 6, 5], 'line-dasharray': [1.5, 1.2] } })
       map.addLayer({ id: 'route-pts', type: 'circle', source: 'route', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 9, 'circle-color': '#6250d6', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } })
 
       // metro 3D en movimiento (Three.js dentro del mapa) + etiqueta encima de cada tren
@@ -648,6 +673,32 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
     map.getSource('acc-now')?.setData(accidentsGeo(data.accidents, hour - 23, hour))
   }, [ready, hour, data])
 
+  // ---- carriles bici: datos de la red y celdas lejos (estas solo con la capa encendida y el botón del panel)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || !bici?.geo) return
+    map.getSource('bici-carril')?.setData(bici.geo)
+    map.getSource('bici-lejos')?.setData(bici.geoLejos)
+  }, [ready, bici?.geo, bici?.geoLejos])
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map?.getLayer('bici-lejos')) return
+    map.setLayoutProperty('bici-lejos', 'visibility', layers.bici && bici?.lejos ? 'visible' : 'none')
+  }, [ready, layers.bici, bici?.lejos])
+
+  // ---- calidad del aire: estaciones con su ficha
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const es = live?.aire?.estaciones || []
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+    map.getSource('aire')?.setData({ type: 'FeatureCollection', features: es.map((e) => {
+      const filas = CONTAMINANTES.filter((c) => e.valores[c]).map((c) => { const v = e.valores[c]; return `<tr><td>${NOM_CONT[c]}</td><td style="text-align:right">${v.valor} µg/m³${v.media ? ' <small>(24 h)</small>' : ''}</td><td><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${BANDAS[v.banda].color};margin-right:4px"></i>${BANDAS[v.banda].nom}</td></tr>` }).join('')
+      const info = `<b>${esc(e.estacion)}</b> <small>· estación de ${esc(e.tipo)}</small><br><b style="color:${e.banda >= 3 ? '#b91c1c' : 'inherit'}">${BANDAS[e.banda].nom}</b> <small>(índice europeo; manda el ${NOM_CONT[e.manda]})</small><table style="font-size:12px;margin:6px 0;border-collapse:collapse">${filas}</table><small>Dato de las ${e.t.slice(11)} del ${e.t.slice(8, 10)}/${e.t.slice(5, 7)} · XVPCA, Generalitat de Catalunya</small>`
+      return pt(e.lon, e.lat, { estacion: e.estacion, banda: e.banda, color: BANDAS[e.banda].color, nomBanda: BANDAS[e.banda].nom, info })
+    }) })
+  }, [ready, live?.aire])
+
   // ---- ruta recomendada
   useEffect(() => {
     const map = mapRef.current
@@ -655,7 +706,11 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
     if (!route) return void map.getSource('route')?.setData(EMPTY)
     const a = [route.from.lon, route.from.lat]
     const b = [route.to.lon, route.to.lat]
-    map.getSource('route')?.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [a, b] } }, pt(a[0], a[1]), pt(b[0], b[1])] })
+    // la bici, si va por la red de carriles, se dibuja con su recorrido; el resto, en línea recta
+    const bk = route.live.find((o) => o.mode === 'bici' && o.geom)
+    const lineas = bk ? [{ type: 'Feature', properties: { bici: true }, geometry: { type: 'LineString', coordinates: bk.geom } }] : []
+    if (route.best.mode !== 'bici' || !bk) lineas.push({ type: 'Feature', properties: { bici: false }, geometry: { type: 'LineString', coordinates: [a, b] } })
+    map.getSource('route')?.setData({ type: 'FeatureCollection', features: [...lineas, pt(a[0], a[1]), pt(b[0], b[1])] })
   }, [ready, route])
 
   // ---- urbanismo: datos, filtro por grupos y selección
@@ -770,6 +825,9 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
         {layers.trees && trees?.state === 'ok' && trees.shown != null && (
           <div className="muted">Árboles: {trees.shown.toLocaleString('es')} dibujados de {trees.n.toLocaleString('es')}{trees.capped ? ' (límite de dibujo)' : ''} · posición y especie reales (Open Data BCN, CC BY 4.0); altura y copa ilustrativas</div>
         )}
+        {layers.aire && live?.aire?.t && <div className="muted">Calidad del aire: {live.aire.estaciones.length} estaciones reales de la XVPCA (Generalitat), dato de las {live.aire.t.slice(11)} del {live.aire.t.slice(8, 10)}/{live.aire.t.slice(5, 7)}{live.aire.horasRetraso > 3 ? ` (hace ${live.aire.horasRetraso} h: la red publica con retraso)` : ''} · índice europeo EAQI</div>}
+        {layers.bici && bici?.red && <div className="muted">Carril bici: {bici.red.tramos.length} tramos, {bici.red.km.total.toLocaleString('es')} km ({bici.red.km.bidireccional.toLocaleString('es')} bidireccionales) · Open Data BCN (CC BY 4.0), {bici.red.fecha}</div>}
+        {layers.bici && bici?.error && <div className="err">Carril bici: no se han podido cargar los datos ({bici.error}). Genéralos con scripts/build-carril-bici.mjs.</div>}
         {layers.rodalies && live?.rodalies && (
           <div className="muted">Rodalies: {live.rodalies.status === 'ok' ? `${live.rodalies.trains.length} trenes en tiempo real (Renfe, datos abiertos)` : 'sin datos de Renfe ahora mismo'}</div>
         )}

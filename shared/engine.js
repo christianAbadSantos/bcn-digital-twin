@@ -9,6 +9,7 @@
 // Solo el conector REST (Open-Meteo) trae datos reales.
 
 import { HOTSPOTS, PLACES, RAIL_PATHS, toLocal, pingPong, CENTER } from '../src/geo.js'
+import { rutaBici } from './bici.js'
 
 const EPOCH = Date.UTC(2026, 10, 1)
 const SLOT = 10 * 60 * 1000
@@ -348,7 +349,7 @@ function metroTrip(A, B, delayed) {
   return { minutes: best.total / 60, lines }
 }
 
-function evaluateOptions(from, to, snap, live) {
+function evaluateOptions(from, to, snap, live, grafo = null) {
   const a = xy(from)
   const b = xy(to)
   const d = Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -393,10 +394,14 @@ function evaluateOptions(from, to, snap, live) {
       opts.push({ mode: 'metro', label: 'Metro', minutes: null, score: Infinity, reasons: ['sin estación a menos de 1,5 km en este esquema'] })
     }
   }
-  // bici
+  // bici: por la red de carriles si está cargada (16 km/h por carril, 12 km/h fuera); si no, la cuenta fija
   {
-    let m = ((d * 1.25) / 1000 / 16) * 60
-    const reasons = ['16 km/h, sin tráfico']
+    const rb = grafo ? rutaBici(grafo, [from.lon, from.lat], [to.lon, to.lat]) : null
+    let m = rb ? rb.minutos : ((d * 1.25) / 1000 / 16) * 60
+    const total = rb ? rb.mCarril + rb.mFuera : 0
+    const reasons = !rb ? ['16 km/h, sin tráfico']
+      : rb.mCarril > 0 ? [`${r1(rb.mCarril / 1000)} km por carril bici (${Math.round((100 * rb.mCarril) / total)} %)`, `${r1(rb.mFuera / 1000)} km por calle a 12 km/h`, 'carriles unidireccionales tomados en los dos sentidos']
+      : ['sin carril bici útil en el recorrido: por calle a 12 km/h']
     let pen = 0
     if (rain >= 1) {
       m *= 1.25
@@ -410,7 +415,7 @@ function evaluateOptions(from, to, snap, live) {
       pen = 15
       reasons.push('no recomendado con esta lluvia')
     }
-    opts.push({ mode: 'bici', label: 'Bici', minutes: m, score: m + pen, reasons })
+    opts.push({ mode: 'bici', label: 'Bici', minutes: m, score: m + pen, reasons, ...(rb ? { geom: rb.coords, mCarril: rb.mCarril } : {}) })
   }
   // a pie
   if (d <= 3000) {
@@ -422,11 +427,12 @@ function evaluateOptions(from, to, snap, live) {
     .sort((x, y) => x.score - y.score)
 }
 
-export function recommendRoutes(fromId, toId, snap) {
+// opciones: { grafo } con la red de carriles bici (shared/bici.js · grafoCarriles) para que la bici vaya por la red
+export function recommendRoutes(fromId, toId, snap, { grafo = null } = {}) {
   const from = PLACES.find((p) => p.id === fromId)
   const to = PLACES.find((p) => p.id === toId)
   if (!from || !to || from.id === to.id) return null
-  const live = evaluateOptions(from, to, snap, true)
-  const baseline = evaluateOptions(from, to, snap, false)
+  const live = evaluateOptions(from, to, snap, true, grafo)
+  const baseline = evaluateOptions(from, to, snap, false, grafo)
   return { from, to, live, baseline, best: live[0], baseBest: baseline[0], changed: live[0].mode !== baseline[0].mode }
 }

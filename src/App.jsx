@@ -23,6 +23,10 @@ import FloatPanel from './FloatPanel.jsx'
 import AguaPanel, { useAgua, AguaLluvia, AguaBalance, AguaCausa, AguaCorte, AguaEscenaris } from './agua.jsx'
 import { useFlota } from './useFlota.js'
 import FlotaPanel from './FlotaPanel.jsx'
+import BiciPanel from './BiciPanel.jsx'
+import { useBici } from './useBici.js'
+import { useAire } from './useAire.js'
+import AirePanel from './AirePanel.jsx'
 
 // Cada vista se carga bajo demanda (maplibre y three pesan bastante)
 const MapTwin = lazy(() => import('./MapTwin.jsx'))
@@ -52,7 +56,9 @@ const CHIPS = {
   bim: 'Edificios BIM (CDE)',
   v16: 'Balizas V16 (real)',
   metro: 'Metro 3D',
+  aire: 'Calidad del aire (real)',
   trees: 'Árboles',
+  bici: 'Carril bici',
   labels: 'Etiquetas',
   traffic: 'Tráfico',
   accidents: 'Accidentes',
@@ -61,7 +67,7 @@ const CHIPS = {
   port: 'Puerto',
 }
 const AGUA_PANELS = { lluvia: 'Lluvia', balance: 'Balance de caudales', causa: 'Causa → efecto', corte: 'Corte A–A' }
-const TAB_NOM = { fuentes: 'Fuentes', alertas: 'Alertas', urg: 'Urgencias', res: 'Residuos', urb: 'Urbanismo', agua: 'Agua y lluvia', flota: 'Flota', ruta: 'Ruta', historico: 'Histórico' }
+const TAB_NOM = { fuentes: 'Fuentes', alertas: 'Alertas', urg: 'Urgencias', res: 'Residuos', urb: 'Urbanismo', agua: 'Agua y lluvia', flota: 'Flota', bici: 'Bici', aire: 'Aire', ruta: 'Ruta', historico: 'Histórico' }
 const SCENE_CHIPS = ['labels', 'metro', 'port', 'rain', 'accidents', 'fiware']
 
 export default function App() {
@@ -85,12 +91,14 @@ export default function App() {
   const [focus, setFocus] = useState(null)
   const [sheet, setSheet] = useState(false) // panel inferior en móvil
   const [sel, setSel] = useState({ from: 'aeroport', to: 'catalunya' })
-  const [layers, setLayers] = useState({ bld3d: true, terrain: TIER.key !== 'low', sat: false, fiware: true, rodalies: true, reports: true, res: true, urg: true, v16: true, tiles3d: false, bim: true, metro: true, trees: true, labels: true, traffic: true, accidents: true, alerts: true, rain: true, port: true, urb: false, agua: false, flota: false })
+  const [layers, setLayers] = useState({ bld3d: true, terrain: TIER.key !== 'low', sat: false, fiware: true, rodalies: true, reports: true, res: true, urg: true, v16: true, tiles3d: false, bim: true, metro: true, trees: true, labels: true, traffic: true, accidents: true, alerts: true, rain: true, port: true, urb: false, agua: false, flota: false, bici: false, aire: true })
   const urbanisme = useUrbanisme(layers.urb)
   const agua = useAgua(layers.agua, liveRaw?.weather?.rain ?? 0)
+  const aire = useAire()
+  const bici = useBici(layers.bici || tab === 'bici' || tab === 'ruta')
   const flota = useFlota(layers.flota || tab === 'flota', liveRaw?.zones, emergency.beacons)
   // la fuente FIWARE se añade al resto (aparece en el panel Fuentes aunque no esté configurada)
-  const live = useMemo(() => (liveRaw ? { ...liveRaw, sources: [...liveRaw.sources, rodalies.source, fiware.source, reports.source, ...emergency.sources, residus.source, flota.source], fiware, rodalies, reports } : null), [liveRaw, fiware, rodalies, reports, emergency.sources, residus.source, flota.source])
+  const live = useMemo(() => (liveRaw ? { ...liveRaw, alerts: [...liveRaw.alerts, ...aire.avisos], sources: [...liveRaw.sources, rodalies.source, fiware.source, reports.source, ...emergency.sources, residus.source, flota.source, aire.source], fiware, rodalies, reports, aire } : null), [liveRaw, fiware, rodalies, reports, emergency.sources, residus.source, flota.source, aire])
 
   // ---- paneles flotantes y modos de pantalla (estilo centro de control)
   const [fp, setFp] = useState({}) // paneles abiertos: { lluvia: true, 'tab:res': true, ... }
@@ -147,7 +155,7 @@ export default function App() {
     return () => clearInterval(id)
   }, [playing, ok])
 
-  const route = useMemo(() => (live ? recommendRoutes(sel.from, sel.to, live) : null), [live, sel])
+  const route = useMemo(() => (live ? recommendRoutes(sel.from, sel.to, live, { grafo: bici.grafo }) : null), [live, sel, bici.grafo])
   const toggle = (k) => setLayers((l) => ({ ...l, [k]: !l[k] }))
   const showUrb = () => setLayers((l) => ({ ...l, urb: true }))
   const goTab = (t) => {
@@ -155,6 +163,8 @@ export default function App() {
     if (t === 'urb') showUrb()
     if (t === 'agua') setLayers((l) => ({ ...l, agua: true }))
     if (t === 'flota') setLayers((l) => ({ ...l, flota: true }))
+    if (t === 'bici') setLayers((l) => ({ ...l, bici: true }))
+    if (t === 'aire') setLayers((l) => ({ ...l, aire: true }))
   }
   const renderTab = (t) => (
     t === 'fuentes' ? <SourcesPanel live={live} mode={mode} hist={hist} paused={paused} onResume={resume} />
@@ -164,6 +174,8 @@ export default function App() {
     : t === 'urb' ? <UrbanismePanel urb={urbanisme} enabled={layers.urb} onEnable={showUrb} onFocus={onFocus} />
     : t === 'agua' ? <AguaPanel agua={agua} open={fp} onOpen={toggleFp} enabled={layers.agua} onEnable={() => setLayers((l) => ({ ...l, agua: true }))} />
     : t === 'flota' ? <FlotaPanel fl={flota} onFocus={onFocus} enabled={layers.flota} onEnable={() => setLayers((l) => ({ ...l, flota: true }))} />
+    : t === 'bici' ? <BiciPanel bici={bici} enabled={layers.bici} onEnable={() => setLayers((l) => ({ ...l, bici: true }))} />
+    : t === 'aire' ? <AirePanel aire={aire} onFocus={onFocus} />
     : t === 'ruta' ? <RoutePanel sel={sel} setSel={setSel} route={route} live={live} />
     : t === 'historico' ? <Panel data={data} hour={hour} onPick={setHour} />
     : null
@@ -229,7 +241,7 @@ export default function App() {
           ) : (
             <Suspense fallback={<div className="gate"><div className="card">Cargando vista…</div></div>}>
               {view === 'map' ? (
-                <MapTwin data={data} hour={hour} layers={layers} live={live} emergency={emergency} residus={layers.res ? residus : null} resFraccio={resFraccio} urbanisme={urbanisme} onUrbPick={(p) => { urbanisme.tria(p); setTab('urb') }} agua={layers.agua ? agua : null} onAguaPick={(c) => { agua.setSel(c); if (!layers.urb) setTab('agua') }} flota={layers.flota ? flota : null} onFlotaPick={(id) => { flota.setSelId(id); setTab('flota') }} focus={focus} route={tab === 'ruta' ? route : null} tilesUrl={TILES3D_URL} googleKey={GOOGLE_KEY} tier={TIER.key} exportar={exportar} onCerrarExportar={() => setExportar(false)}
+                <MapTwin data={data} hour={hour} layers={layers} live={live} emergency={emergency} residus={layers.res ? residus : null} resFraccio={resFraccio} urbanisme={urbanisme} onUrbPick={(p) => { urbanisme.tria(p); setTab('urb') }} agua={layers.agua ? agua : null} onAguaPick={(c) => { agua.setSel(c); if (!layers.urb) setTab('agua') }} flota={layers.flota ? flota : null} onFlotaPick={(id) => { flota.setSelId(id); setTab('flota') }} focus={focus} route={tab === 'ruta' ? route : null} tilesUrl={TILES3D_URL} googleKey={GOOGLE_KEY} tier={TIER.key} exportar={exportar} onCerrarExportar={() => setExportar(false)} bici={bici}
                   picking={picking} onPick={(p) => { setPicking(false); setReportPoint(p) }} />
               ) : (
                 <ThreeTwin data={data} hour={hour} layers={layers} live={live} />
@@ -277,6 +289,8 @@ export default function App() {
             <button className={tab === 'urb' ? 'on' : ''} onClick={() => goTab('urb')}>Urbanismo</button>
             <button className={tab === 'agua' ? 'on' : ''} onClick={() => goTab('agua')}>Agua</button>
             <button className={tab === 'flota' ? 'on' : ''} onClick={() => goTab('flota')}>Flota</button>
+            <button className={tab === 'bici' ? 'on' : ''} onClick={() => goTab('bici')}>Bici</button>
+            <button className={tab === 'aire' ? 'on' : ''} onClick={() => goTab('aire')}>Aire</button>
             <button className={tab === 'ruta' ? 'on' : ''} onClick={() => setTab('ruta')}>Ruta</button>
             <button className={tab === 'historico' ? 'on' : ''} onClick={() => setTab('historico')}>Histórico</button>
           </nav>
