@@ -16,6 +16,7 @@ import { hhmm as hhmmMin } from '../shared/flota.js'
 import { localToLonLat } from './hospitalGeo.js'
 import { COLOR_TIPO, NOM_TIPO } from './useBici.js'
 import { BANDAS, CONTAMINANTES, NOM_CONT } from '../shared/aire.js'
+import { curvaSombra, pctSombra, posicionSol, sombraEdificio } from '../shared/sol.js'
 
 // edificios publicados en el entorno común de datos (otra aplicación): /cde/publicados.json
 const CDE_URL = import.meta.env.VITE_CDE_URL || '/cde/'
@@ -72,6 +73,7 @@ const GROUPS = {
   bim: ['bim-ext', 'bim-lbl'],
   bici: ['bici-carril'],
   aire: ['aire-halo', 'aire-dot', 'aire-lbl'],
+  sol: ['sol-sombra'],
   flota: ['fl-route', 'fl-link', 'fl-gw', 'fl-gw-lbl', 'fl-inc-halo', 'fl-inc', 'fl-stop', 'fl-stop-lbl', 'fl-depot', 'fl-depot-lbl', 'fl-truck', 'fl-truck-lbl'],
 }
 
@@ -147,7 +149,7 @@ const FILL_COLOR = ['step', ['get', 'n'], '#0ca30c', 50, '#fab219', 80, '#ec835a
 const FRACCIO_ES = { Rebuig: 'Resto', Envasos: 'Envases', Paper: 'Papel y cartón', Vidre: 'Vidrio', Organica: 'Orgánica' }
 const FRACCIO_TINT = { Rebuig: '#6b7280', Envasos: '#e2b100', Paper: '#2a78d6', Vidre: '#0ca30c', Organica: '#8a5a2b' }
 
-export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar, bici }) {
+export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, solT = null, onSolInfo, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar, bici }) {
   const box = useRef(null)
   const mapRef = useRef(null)
   const liveRef = useRef(live)
@@ -428,6 +430,10 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
       pop('fl-depot', (p) => `${p.nom} · base de la flota (empresa simulada)`)
       map.on('click', 'fl-truck', (e) => flPickRef.current?.(e.features[0].properties.id))
 
+      // ---- sol y sombra: sombras de los edificios (debajo de ellos) a la hora elegida
+      map.addSource('sol-sombra', { type: 'geojson', data: EMPTY })
+      map.addLayer({ id: 'sol-sombra', type: 'fill', source: 'sol-sombra', layout: { visibility: 'none' }, paint: { 'fill-color': '#1b2540', 'fill-opacity': 0.42, 'fill-antialias': false } }, map.getLayer('bld3d') ? 'bld3d' : undefined)
+
       // ---- carriles bici (Open Data BCN): red por tipo y, a petición, las zonas a más de 300 m de un carril
       map.addSource('bici-lejos', { type: 'geojson', data: EMPTY })
       map.addLayer({ id: 'bici-lejos', type: 'fill', source: 'bici-lejos', layout: { visibility: 'none' }, paint: { 'fill-color': '#d97706', 'fill-opacity': 0.28 } })
@@ -685,6 +691,72 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
     if (!ready || !map?.getLayer('bici-lejos')) return
     map.setLayoutProperty('bici-lejos', 'visibility', layers.bici && bici?.lejos ? 'visible' : 'none')
   }, [ready, layers.bici, bici?.lejos])
+
+  // ---- sol y sombra: edificios de las teselas a la vista → sombras, luz 3D desde el sol, % de calle a la sombra
+  const solInfoRef = useRef(onSolInfo)
+  solInfoRef.current = onSolInfo
+  const curvaKey = useRef('')
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const LUZ_NORMAL = { anchor: 'viewport', position: [1.15, 210, 30], intensity: 0.5, color: '#ffffff' }
+    if (!layers.sol || !solT) {
+      map.getSource('sol-sombra')?.setData(EMPTY)
+      map.setLight(LUZ_NORMAL)
+      return
+    }
+    const vec = map.getLayer('bld3d')?.source
+    const calcular = () => {
+      const c = map.getCenter()
+      const sol = posicionSol(new Date(solT), c.lat, c.lng)
+      map.setLight(sol.altura > 0
+        ? { anchor: 'map', position: [1.5, sol.acimut, Math.max(0, 90 - sol.altura)], intensity: 0.55, color: sol.altura < 12 ? '#ffd7a8' : '#ffffff' }
+        : { anchor: 'map', position: [1.15, 0, 80], intensity: 0.15, color: '#9fb3d9' })
+      const zoomOk = map.getZoom() >= 14.5
+      // zona de cálculo: lo que se ve, como mucho 600 m alrededor del centro (con el mapa inclinado se ve muy lejos)
+      const b = map.getBounds()
+      const rLon = 600 / (111320 * Math.cos((c.lat * Math.PI) / 180)), rLat = 600 / 111320
+      const bbox = [Math.max(b.getWest(), c.lng - rLon), Math.max(b.getSouth(), c.lat - rLat), Math.min(b.getEast(), c.lng + rLon), Math.min(b.getNorth(), c.lat + rLat)]
+      const mLon = 250 / (111320 * Math.cos((c.lat * Math.PI) / 180)), mLat = 250 / 111320 // margen: sombras que entran desde fuera
+      const eds = []
+      if (zoomOk && vec) {
+        const vistos = new Set()
+        for (const f of map.querySourceFeatures(vec, { sourceLayer: 'building' })) {
+          const h = Number(f.properties.render_height ?? 8)
+          const g = f.geometry
+          const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
+          for (const pol of polys) {
+            const r = pol[0]
+            if (!(r?.length > 3)) continue
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+            for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+            if (x1 < bbox[0] - mLon || x0 > bbox[2] + mLon || y1 < bbox[1] - mLat || y0 > bbox[3] + mLat) continue
+            const k = `${h}|${x0.toFixed(6)}|${y0.toFixed(6)}|${x1.toFixed(6)}|${y1.toFixed(6)}` // el mismo edificio en dos teselas
+            if (vistos.has(k)) continue
+            vistos.add(k)
+            eds.push({ anillo: r, h })
+          }
+        }
+      }
+      const feats = []
+      for (const e of eds) for (const p of sombraEdificio(e.anillo, e.h, sol)) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [p] } })
+      map.getSource('sol-sombra')?.setData({ type: 'FeatureCollection', features: feats })
+      // rejilla de unos 60 × 40 puntos en pantalla
+      const ancho = (bbox[2] - bbox[0]) * 111320 * Math.cos((c.lat * Math.PI) / 180)
+      const paso = Math.max(4, ancho / 60)
+      const pct = zoomOk && eds.length ? pctSombra(eds, bbox, sol, paso) : null
+      const dia = new Date(solT); dia.setHours(12, 0, 0, 0)
+      const key = `${dia.toDateString()}|${bbox.map((x) => x.toFixed(4)).join(',')}|${eds.length}`
+      let curva = null
+      if (zoomOk && eds.length && key !== curvaKey.current) { curvaKey.current = key; curva = curvaSombra(eds, bbox, dia, c.lat, c.lng, paso * 1.5) }
+      solInfoRef.current?.({ sol, pct, zoomOk, edificios: eds.length, ...(curva ? { curva } : {}) })
+    }
+    // se recalcula al moverse y otra vez cuando acaban de llegar las teselas de edificios
+    const tras = () => { calcular(); map.once('idle', calcular) }
+    tras()
+    map.on('moveend', tras)
+    return () => { map.off('moveend', tras); map.off('idle', calcular) }
+  }, [ready, layers.sol, solT])
 
   // ---- calidad del aire: estaciones con su ficha
   useEffect(() => {
