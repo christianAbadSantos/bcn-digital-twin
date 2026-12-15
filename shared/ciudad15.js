@@ -41,8 +41,8 @@ export function accesibilidad(servicios, distritos, { celda = 100 } = {}) {
     return mejor <= MAX_M ? minutosAPie(mejor) : null
   }
 
-  const celdas = [], res = []
-  for (const d of distritos) {
+  const celdas = [], dist = [], res = []
+  for (const [di, d] of distritos.entries()) {
     const pol = poligonosXY(d.geometry)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     for (const p of pol) for (const r of p) for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
@@ -54,6 +54,7 @@ export function accesibilidad(servicios, distritos, { celda = 100 } = {}) {
         const mins = CATEGORIAS15.map((c) => masCerca(c, [x, y]))
         const [lon, lat] = aLL([x, y])
         celdas.push([Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5, ...mins])
+        dist.push(di)
         n++
         if (mins.every((m) => m !== null && m <= 15)) ok++
         CATEGORIAS15.forEach((c, i) => { if (mins[i] !== null && mins[i] <= 15) okCat[c]++ })
@@ -63,5 +64,6 @@ export function accesibilidad(servicios, distritos, { celda = 100 } = {}) {
     const falla = CATEGORIAS15.reduce((a, c) => (okCat[c] < okCat[a] ? c : a))
     res.push({ nombre: d.nombre, celdas: n, pct15: pct(ok), pctCat: Object.fromEntries(CATEGORIAS15.map((c) => [c, pct(okCat[c])])), falla })
   }
-  return { celdas, distritos: res.sort((a, b) => a.pct15 - b.pct15) }
+  // dist: índice (en `nombres`, el orden de entrada) del distrito de cada celda
+  return { celdas, dist, nombres: distritos.map((d) => d.nombre), distritos: res.sort((a, b) => a.pct15 - b.pct15) }
 }

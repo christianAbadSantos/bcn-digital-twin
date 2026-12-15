@@ -30,6 +30,10 @@ import AirePanel from './AirePanel.jsx'
 import SolPanel from './SolPanel.jsx'
 import C15Panel from './C15Panel.jsx'
 import { useC15 } from './useC15.js'
+import EscenarioPanel from './EscenarioPanel.jsx'
+import { celdasGanadas, conServicio, resumen15, sinCeldasLejos } from '../shared/escenario.js'
+import { grafoCarriles, longitudM, rutaBici } from '../shared/bici.js'
+import { PLACES } from './geo.js'
 
 // Cada vista se carga bajo demanda (maplibre y three pesan bastante)
 const MapTwin = lazy(() => import('./MapTwin.jsx'))
@@ -72,7 +76,7 @@ const CHIPS = {
   port: 'Puerto',
 }
 const AGUA_PANELS = { lluvia: 'Lluvia', balance: 'Balance de caudales', causa: 'Causa → efecto', corte: 'Corte A–A' }
-const TAB_NOM = { fuentes: 'Fuentes', alertas: 'Alertas', urg: 'Urgencias', res: 'Residuos', urb: 'Urbanismo', agua: 'Agua y lluvia', flota: 'Flota', bici: 'Bici', aire: 'Aire', sol: 'Sol', c15: '15 min', ruta: 'Ruta', historico: 'Histórico' }
+const TAB_NOM = { fuentes: 'Fuentes', alertas: 'Alertas', urg: 'Urgencias', res: 'Residuos', urb: 'Urbanismo', agua: 'Agua y lluvia', flota: 'Flota', bici: 'Bici', aire: 'Aire', sol: 'Sol', c15: '15 min', esc: 'Escenarios', ruta: 'Ruta', historico: 'Histórico' }
 const SCENE_CHIPS = ['labels', 'metro', 'port', 'rain', 'accidents', 'fiware']
 
 export default function App() {
@@ -100,12 +104,13 @@ export default function App() {
   const urbanisme = useUrbanisme(layers.urb)
   const agua = useAgua(layers.agua, liveRaw?.weather?.rain ?? 0)
   const aire = useAire()
-  const c15 = useC15(layers.c15 || tab === 'c15')
+  const c15 = useC15(layers.c15 || tab === 'c15' || tab === 'esc')
+  const [esc, setEsc] = useState({ items: [], tool: null }) // escenario what-if
   const [sol, setSol] = useState(() => { const n = new Date(); return { dia: n.toLocaleDateString('sv-SE'), min: n.getHours() * 60 + n.getMinutes() } })
   const [solInfo, setSolInfo] = useState(null)
   const solT = useMemo(() => new Date(`${sol.dia}T00:00`).getTime() + sol.min * 60e3, [sol])
   const onSolInfo = useCallback((i) => setSolInfo((p) => ({ ...i, curva: i.curva ?? p?.curva })), [])
-  const bici = useBici(layers.bici || tab === 'bici' || tab === 'ruta')
+  const bici = useBici(layers.bici || tab === 'bici' || tab === 'ruta' || tab === 'esc')
   const flota = useFlota(layers.flota || tab === 'flota', liveRaw?.zones, emergency.beacons)
   // la fuente FIWARE se añade al resto (aparece en el panel Fuentes aunque no esté configurada)
   const live = useMemo(() => (liveRaw ? { ...liveRaw, alerts: [...liveRaw.alerts, ...aire.avisos], sources: [...liveRaw.sources, rodalies.source, fiware.source, reports.source, ...emergency.sources, residus.source, flota.source, aire.source], fiware, rodalies, reports, aire } : null), [liveRaw, fiware, rodalies, reports, emergency.sources, residus.source, flota.source, aire])
@@ -166,6 +171,34 @@ export default function App() {
   }, [playing, ok])
 
   const route = useMemo(() => (live ? recommendRoutes(sel.from, sel.to, live, { grafo: bici.grafo }) : null), [live, sel, bici.grafo])
+  // ---- escenario what-if: el «después» con los mismos modelos que el «antes»
+  const rutaNom = `${PLACES.find((p) => p.id === sel.from)?.name} → ${PLACES.find((p) => p.id === sel.to)?.name}`
+  const escRes = useMemo(() => {
+    if (!c15.datos || !bici.cob || !bici.red) return null
+    const servicios = esc.items.filter((x) => x.tipo === 'servicio')
+    const carriles = esc.items.filter((x) => x.tipo === 'carril')
+    const d15 = servicios.reduce((d, s) => conServicio(d, s), c15.datos)
+    const r0 = resumen15(c15.datos), r1 = resumen15(d15)
+    const cambios = r1.distritos.map((d, k) => ({ nombre: d.nombre, antes: r0.distritos[k].pct15, despues: d.pct15 })).filter((d) => Math.abs(d.despues - d.antes) >= 0.05).sort((a, b) => (b.despues - b.antes) - (a.despues - a.antes))
+    const km2 = (n) => (n * bici.cob.celda * bici.cob.celda) / 1e6
+    const lejos = carriles.reduce((l, c) => sinCeldasLejos(l, c.a, c.b, bici.cob.umbral), bici.cob.celdasLejos)
+    let ruta = null
+    const o = PLACES.find((p) => p.id === sel.from), dst = PLACES.find((p) => p.id === sel.to)
+    if (o && dst && o.id !== dst.id && bici.grafo) {
+      const g1 = carriles.length ? grafoCarriles([...bici.red.tramos, ...carriles.map((c) => ({ id: c.id, coords: [c.a, c.b] }))]) : bici.grafo
+      const a = rutaBici(bici.grafo, [o.lon, o.lat], [dst.lon, dst.lat]), b = rutaBici(g1, [o.lon, o.lat], [dst.lon, dst.lat])
+      if (a && b) ruta = { antes: a.minutos, despues: b.minutos }
+    }
+    return { c15: { antes: r0, despues: r1, cambios, ganadas: celdasGanadas(c15.datos, d15) }, bici: { antes: km2(bici.cob.celdasLejos.length), despues: km2(lejos.length) }, ruta }
+  }, [c15.datos, bici.cob, bici.red, bici.grafo, esc.items, sel])
+  const escPick = (p) => {
+    const t = esc.tool
+    if (!t) return
+    const id = `${Date.now()}`
+    if (t.tipo === 'servicio') setEsc((e) => ({ items: [...e.items, { id, tipo: 'servicio', cat: t.cat, lon: p.lon, lat: p.lat }], tool: null }))
+    else if (!t.a) setEsc((e) => ({ ...e, tool: { tipo: 'carril', a: [p.lon, p.lat] } }))
+    else setEsc((e) => ({ items: [...e.items, { id, tipo: 'carril', a: t.a, b: [p.lon, p.lat], m: Math.round(longitudM([t.a, [p.lon, p.lat]])) }], tool: null }))
+  }
   const toggle = (k) => setLayers((l) => ({ ...l, [k]: !l[k] }))
   const showUrb = () => setLayers((l) => ({ ...l, urb: true }))
   const goTab = (t) => {
@@ -188,6 +221,7 @@ export default function App() {
     : t === 'flota' ? <FlotaPanel fl={flota} onFocus={onFocus} enabled={layers.flota} onEnable={() => setLayers((l) => ({ ...l, flota: true }))} />
     : t === 'bici' ? <BiciPanel bici={bici} enabled={layers.bici} onEnable={() => setLayers((l) => ({ ...l, bici: true }))} />
     : t === 'aire' ? <AirePanel aire={aire} onFocus={onFocus} />
+    : t === 'esc' ? <EscenarioPanel esc={esc} setEsc={setEsc} res={escRes} cargando={!c15.datos || !bici.cob} rutaNom={rutaNom} />
     : t === 'c15' ? <C15Panel c15={c15} enabled={layers.c15} onEnable={() => setLayers((l) => ({ ...l, c15: true }))} />
     : t === 'sol' ? <SolPanel sol={sol} setSol={setSol} info={solInfo} enabled={layers.sol} onEnable={() => setLayers((l) => ({ ...l, sol: true }))} temp={liveRaw?.weather?.temp} />
     : t === 'ruta' ? <RoutePanel sel={sel} setSel={setSel} route={route} live={live} />
@@ -255,8 +289,8 @@ export default function App() {
           ) : (
             <Suspense fallback={<div className="gate"><div className="card">Cargando vista…</div></div>}>
               {view === 'map' ? (
-                <MapTwin data={data} hour={hour} layers={layers} live={live} emergency={emergency} residus={layers.res ? residus : null} resFraccio={resFraccio} urbanisme={urbanisme} onUrbPick={(p) => { urbanisme.tria(p); setTab('urb') }} agua={layers.agua ? agua : null} onAguaPick={(c) => { agua.setSel(c); if (!layers.urb) setTab('agua') }} flota={layers.flota ? flota : null} onFlotaPick={(id) => { flota.setSelId(id); setTab('flota') }} focus={focus} route={tab === 'ruta' ? route : null} tilesUrl={TILES3D_URL} googleKey={GOOGLE_KEY} tier={TIER.key} exportar={exportar} onCerrarExportar={() => setExportar(false)} bici={bici} solT={solT} onSolInfo={onSolInfo} c15={c15}
-                  picking={picking} onPick={(p) => { setPicking(false); setReportPoint(p) }} />
+                <MapTwin data={data} hour={hour} layers={layers} live={live} emergency={emergency} residus={layers.res ? residus : null} resFraccio={resFraccio} urbanisme={urbanisme} onUrbPick={(p) => { urbanisme.tria(p); setTab('urb') }} agua={layers.agua ? agua : null} onAguaPick={(c) => { agua.setSel(c); if (!layers.urb) setTab('agua') }} flota={layers.flota ? flota : null} onFlotaPick={(id) => { flota.setSelId(id); setTab('flota') }} focus={focus} route={tab === 'ruta' ? route : null} tilesUrl={TILES3D_URL} googleKey={GOOGLE_KEY} tier={TIER.key} exportar={exportar} onCerrarExportar={() => setExportar(false)} bici={bici} solT={solT} onSolInfo={onSolInfo} c15={c15} esc={tab === 'esc' ? { ...esc, ganadas: escRes?.c15.ganadas || [] } : null}
+                  picking={picking || (tab === 'esc' && !!esc.tool)} onPick={(p) => { if (tab === 'esc' && esc.tool) return escPick(p); setPicking(false); setReportPoint(p) }} />
               ) : (
                 <ThreeTwin data={data} hour={hour} layers={layers} live={live} />
               )}
@@ -307,6 +341,7 @@ export default function App() {
             <button className={tab === 'aire' ? 'on' : ''} onClick={() => goTab('aire')}>Aire</button>
             <button className={tab === 'sol' ? 'on' : ''} onClick={() => goTab('sol')}>Sol</button>
             <button className={tab === 'c15' ? 'on' : ''} onClick={() => goTab('c15')}>15 min</button>
+            <button className={tab === 'esc' ? 'on' : ''} onClick={() => setTab('esc')}>Escenarios</button>
             <button className={tab === 'ruta' ? 'on' : ''} onClick={() => setTab('ruta')}>Ruta</button>
             <button className={tab === 'historico' ? 'on' : ''} onClick={() => setTab('historico')}>Histórico</button>
           </nav>

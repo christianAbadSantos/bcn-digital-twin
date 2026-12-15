@@ -152,7 +152,7 @@ const FILL_COLOR = ['step', ['get', 'n'], '#0ca30c', 50, '#fab219', 80, '#ec835a
 const FRACCIO_ES = { Rebuig: 'Resto', Envasos: 'Envases', Paper: 'Papel y cartón', Vidre: 'Vidrio', Organica: 'Orgánica' }
 const FRACCIO_TINT = { Rebuig: '#6b7280', Envasos: '#e2b100', Paper: '#2a78d6', Vidre: '#0ca30c', Organica: '#8a5a2b' }
 
-export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, solT = null, onSolInfo, c15, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar, bici }) {
+export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, solT = null, onSolInfo, c15, esc = null, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar, bici }) {
   const box = useRef(null)
   const mapRef = useRef(null)
   const liveRef = useRef(live)
@@ -441,10 +441,18 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
       map.addSource('c15', { type: 'geojson', data: EMPTY })
       map.addLayer({ id: 'c15-celda', type: 'fill', source: 'c15', layout: { visibility: 'none' }, paint: { 'fill-color': '#ccc', 'fill-opacity': 0.5, 'fill-antialias': false } }, map.getLayer('sol-sombra') ? 'sol-sombra' : undefined)
       map.on('click', 'c15-celda', (e) => {
+        if (pickRef.current) return
         const p = e.features[0].properties
         const filas = Object.keys(NOM15).map((k) => `<tr><td>${NOM15[k]}</td><td style="text-align:right;padding-left:10px"><b style="color:${p[k] > 15 ? '#b91c1c' : 'inherit'}">${p[k] >= 99 ? '> 30' : p[k]} min</b></td></tr>`).join('')
         new maplibregl.Popup({ maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(`<b>${p.peor <= 15 ? 'Ciudad de 15 minutos ✓' : 'No llega a 15 minutos'}</b><table style="font-size:12px;margin-top:4px">${filas}</table><small>A pie, en línea recta × 1,3 · OpenStreetMap</small>`).addTo(map)
       })
+
+      // ---- escenario what-if: celdas que pasan a cumplir los 15 min, carriles y servicios nuevos
+      map.addSource('esc', { type: 'geojson', data: EMPTY })
+      map.addLayer({ id: 'esc-gana', type: 'fill', source: 'esc', filter: ['==', ['get', 'k'], 'gana'], paint: { 'fill-color': '#7c3aed', 'fill-opacity': 0.45 } })
+      map.addLayer({ id: 'esc-carril', type: 'line', source: 'esc', filter: ['==', ['get', 'k'], 'carril'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#7c3aed', 'line-width': 5, 'line-dasharray': [2, 1] } })
+      map.addLayer({ id: 'esc-punto', type: 'circle', source: 'esc', filter: ['in', ['get', 'k'], ['literal', ['servicio', 'inicio']]], paint: { 'circle-radius': 9, 'circle-color': '#7c3aed', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } })
+      map.addLayer({ id: 'esc-lbl', type: 'symbol', source: 'esc', filter: ['==', ['get', 'k'], 'servicio'], layout: { 'text-field': ['get', 'nom'], 'text-size': 11.5, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, 1.5], 'text-anchor': 'top' }, paint: { 'text-color': '#4c1d95', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } })
 
       // ---- carriles bici (Open Data BCN): red por tipo y, a petición, las zonas a más de 300 m de un carril
       map.addSource('bici-lejos', { type: 'geojson', data: EMPTY })
@@ -782,6 +790,24 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
     const pasos = ESCALA15.slice(0, -1).flatMap(([t, col], i) => [t + 0.5, ESCALA15[i + 1][1]])
     map.setPaintProperty('c15-celda', 'fill-color', ['step', ['get', c15.cat], ESCALA15[0][1], ...pasos])
   }, [ready, c15?.cat])
+
+  // ---- escenario what-if
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map?.getSource('esc')) return
+    if (!esc) { map.getSource('esc').setData(EMPTY); return }
+    const c = 50, dLat = c / 111195
+    const f = esc.ganadas.map(([lo, la]) => {
+      const dLon = c / (111195 * Math.cos((la * Math.PI) / 180))
+      return { type: 'Feature', properties: { k: 'gana' }, geometry: { type: 'Polygon', coordinates: [[[lo - dLon, la - dLat], [lo + dLon, la - dLat], [lo + dLon, la + dLat], [lo - dLon, la + dLat], [lo - dLon, la - dLat]]] } }
+    })
+    for (const x of esc.items) {
+      if (x.tipo === 'carril') f.push({ type: 'Feature', properties: { k: 'carril' }, geometry: { type: 'LineString', coordinates: [x.a, x.b] } })
+      else f.push(pt(x.lon, x.lat, { k: 'servicio', nom: `Nuevo: ${NOM15[x.cat]}` }))
+    }
+    if (esc.tool?.a) f.push(pt(esc.tool.a[0], esc.tool.a[1], { k: 'inicio' }))
+    map.getSource('esc').setData({ type: 'FeatureCollection', features: f })
+  }, [ready, esc])
 
   // ---- calidad del aire: estaciones con su ficha
   useEffect(() => {

@@ -37,14 +37,14 @@ for (const e of datos.elements) {
 
 const drenaje = JSON.parse(fs.readFileSync(path.join(OUT, 'drenaje.json'), 'utf8'))
 const distritos = drenaje.features.map((f) => ({ nombre: f.properties.nom, geometry: f.geometry }))
-const { celdas, distritos: res } = accesibilidad(servicios, distritos, { celda: 100 })
+const { celdas, dist, nombres, distritos: res } = accesibilidad(servicios, distritos, { celda: 100 })
 
 const n = Object.fromEntries(CATEGORIAS15.map((c) => [c, servicios.filter((s) => s.cat === c).length]))
 const total = celdas.length
 const ok = celdas.filter((c) => c.slice(2).every((m) => m !== null && m <= 15)).length
 fs.writeFileSync(path.join(OUT, 'ciudad15.json'), JSON.stringify({
   fuente: 'OpenStreetMap (ODbL), vía Overpass', fecha: new Date().toISOString().slice(0, 10), celda: 100, categorias: CATEGORIAS15, servicios: n,
-  pct15: Math.round((ok / total) * 1000) / 10, distritos: res, celdas,
+  pct15: Math.round((ok / total) * 1000) / 10, distritos: res, nombres, dist, celdas,
 }))
 console.log(`${servicios.length} servicios`, n)
 console.log(`${total} celdas · ${Math.round((ok / total) * 1000) / 10} % con todo a 15 min`)
