@@ -821,3 +821,21 @@ input[type=range] { accent-color: var(--acc); }
 .sol-g { stroke: var(--line); stroke-dasharray: 3 3; }
 .sol-ax { font-size: 10px; fill: var(--mut); }
 .sol-calor { color: #b91c1c; font-size: 12.5px; }
+
+/* Ciudad de 15 minutos */
+.c15-tot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0; }
+.c15-tot > div { background: var(--inset); border-radius: 8px; padding: 8px 10px; }
+.c15-tot b { display: block; font-size: 20px; }
+.c15-tot small { color: var(--mut); font-size: 11.5px; }
+.c15-cats { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.c15-cats button { font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--inset); cursor: pointer; }
+.c15-cats button.on { background: #184f95; color: #fff; border-color: #184f95; }
+.c15-cats button small { opacity: 0.7; }
+.c15-ley { display: flex; flex-wrap: wrap; gap: 3px 9px; font-size: 11px; color: var(--mut); margin: 4px 0 8px; }
+.c15-ley i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+.c15 h3 { font-size: 13.5px; margin: 10px 0 4px; }
+.c15-tab { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.c15-tab th { text-align: left; color: var(--mut); font-weight: 500; padding: 4px; border-bottom: 1px solid var(--line); }
+.c15-tab td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.c15-bar { display: inline-block; width: 60px; height: 7px; background: var(--inset); border-radius: 4px; margin-right: 6px; overflow: hidden; vertical-align: 0; }
+.c15-bar i { display: block; height: 100%; background: #1a9850; }

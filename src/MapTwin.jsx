@@ -16,6 +16,8 @@ import { hhmm as hhmmMin } from '../shared/flota.js'
 import { localToLonLat } from './hospitalGeo.js'
 import { COLOR_TIPO, NOM_TIPO } from './useBici.js'
 import { BANDAS, CONTAMINANTES, NOM_CONT } from '../shared/aire.js'
+import { NOM15 } from '../shared/ciudad15.js'
+import { ESCALA15 } from './useC15.js'
 import { curvaSombra, pctSombra, posicionSol, sombraEdificio } from '../shared/sol.js'
 
 // edificios publicados en el entorno común de datos (otra aplicación): /cde/publicados.json
@@ -74,6 +76,7 @@ const GROUPS = {
   bici: ['bici-carril'],
   aire: ['aire-halo', 'aire-dot', 'aire-lbl'],
   sol: ['sol-sombra'],
+  c15: ['c15-celda'],
   flota: ['fl-route', 'fl-link', 'fl-gw', 'fl-gw-lbl', 'fl-inc-halo', 'fl-inc', 'fl-stop', 'fl-stop-lbl', 'fl-depot', 'fl-depot-lbl', 'fl-truck', 'fl-truck-lbl'],
 }
 
@@ -149,7 +152,7 @@ const FILL_COLOR = ['step', ['get', 'n'], '#0ca30c', 50, '#fab219', 80, '#ec835a
 const FRACCIO_ES = { Rebuig: 'Resto', Envasos: 'Envases', Paper: 'Papel y cartón', Vidre: 'Vidrio', Organica: 'Orgánica' }
 const FRACCIO_TINT = { Rebuig: '#6b7280', Envasos: '#e2b100', Paper: '#2a78d6', Vidre: '#0ca30c', Organica: '#8a5a2b' }
 
-export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, solT = null, onSolInfo, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar, bici }) {
+export default function MapTwin({ data, hour, layers, live, emergency, residus, resFraccio = 'all', urbanisme, onUrbPick, agua, onAguaPick, flota, onFlotaPick, focus, solT = null, onSolInfo, c15, route, tilesUrl, googleKey, tier = 'mid', picking = false, onPick, exportar = false, onCerrarExportar, bici }) {
   const box = useRef(null)
   const mapRef = useRef(null)
   const liveRef = useRef(live)
@@ -433,6 +436,15 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
       // ---- sol y sombra: sombras de los edificios (debajo de ellos) a la hora elegida
       map.addSource('sol-sombra', { type: 'geojson', data: EMPTY })
       map.addLayer({ id: 'sol-sombra', type: 'fill', source: 'sol-sombra', layout: { visibility: 'none' }, paint: { 'fill-color': '#1b2540', 'fill-opacity': 0.42, 'fill-antialias': false } }, map.getLayer('bld3d') ? 'bld3d' : undefined)
+
+      // ---- ciudad de 15 minutos: celdas de 100 m coloreadas por minutos a pie (debajo de calles y edificios)
+      map.addSource('c15', { type: 'geojson', data: EMPTY })
+      map.addLayer({ id: 'c15-celda', type: 'fill', source: 'c15', layout: { visibility: 'none' }, paint: { 'fill-color': '#ccc', 'fill-opacity': 0.5, 'fill-antialias': false } }, map.getLayer('sol-sombra') ? 'sol-sombra' : undefined)
+      map.on('click', 'c15-celda', (e) => {
+        const p = e.features[0].properties
+        const filas = Object.keys(NOM15).map((k) => `<tr><td>${NOM15[k]}</td><td style="text-align:right;padding-left:10px"><b style="color:${p[k] > 15 ? '#b91c1c' : 'inherit'}">${p[k] >= 99 ? '> 30' : p[k]} min</b></td></tr>`).join('')
+        new maplibregl.Popup({ maxWidth: '260px' }).setLngLat(e.lngLat).setHTML(`<b>${p.peor <= 15 ? 'Ciudad de 15 minutos ✓' : 'No llega a 15 minutos'}</b><table style="font-size:12px;margin-top:4px">${filas}</table><small>A pie, en línea recta × 1,3 · OpenStreetMap</small>`).addTo(map)
+      })
 
       // ---- carriles bici (Open Data BCN): red por tipo y, a petición, las zonas a más de 300 m de un carril
       map.addSource('bici-lejos', { type: 'geojson', data: EMPTY })
@@ -757,6 +769,19 @@ export default function MapTwin({ data, hour, layers, live, emergency, residus, 
     map.on('moveend', tras)
     return () => { map.off('moveend', tras); map.off('idle', calcular) }
   }, [ready, layers.sol, solT])
+
+  // ---- ciudad de 15 minutos: datos y color según la categoría elegida
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || !c15?.geo) return
+    map.getSource('c15')?.setData(c15.geo)
+  }, [ready, c15?.geo])
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map?.getLayer('c15-celda') || !c15) return
+    const pasos = ESCALA15.slice(0, -1).flatMap(([t, col], i) => [t + 0.5, ESCALA15[i + 1][1]])
+    map.setPaintProperty('c15-celda', 'fill-color', ['step', ['get', c15.cat], ESCALA15[0][1], ...pasos])
+  }, [ready, c15?.cat])
 
   // ---- calidad del aire: estaciones con su ficha
   useEffect(() => {

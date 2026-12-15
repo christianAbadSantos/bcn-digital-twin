@@ -28,6 +28,8 @@ import { useBici } from './useBici.js'
 import { useAire } from './useAire.js'
 import AirePanel from './AirePanel.jsx'
 import SolPanel from './SolPanel.jsx'
+import C15Panel from './C15Panel.jsx'
+import { useC15 } from './useC15.js'
 
 // Cada vista se carga bajo demanda (maplibre y three pesan bastante)
 const MapTwin = lazy(() => import('./MapTwin.jsx'))
@@ -59,6 +61,7 @@ const CHIPS = {
   metro: 'Metro 3D',
   aire: 'Calidad del aire (real)',
   sol: 'Sol y sombra',
+  c15: 'Ciudad de 15 minutos',
   trees: 'Árboles',
   bici: 'Carril bici',
   labels: 'Etiquetas',
@@ -69,7 +72,7 @@ const CHIPS = {
   port: 'Puerto',
 }
 const AGUA_PANELS = { lluvia: 'Lluvia', balance: 'Balance de caudales', causa: 'Causa → efecto', corte: 'Corte A–A' }
-const TAB_NOM = { fuentes: 'Fuentes', alertas: 'Alertas', urg: 'Urgencias', res: 'Residuos', urb: 'Urbanismo', agua: 'Agua y lluvia', flota: 'Flota', bici: 'Bici', aire: 'Aire', sol: 'Sol', ruta: 'Ruta', historico: 'Histórico' }
+const TAB_NOM = { fuentes: 'Fuentes', alertas: 'Alertas', urg: 'Urgencias', res: 'Residuos', urb: 'Urbanismo', agua: 'Agua y lluvia', flota: 'Flota', bici: 'Bici', aire: 'Aire', sol: 'Sol', c15: '15 min', ruta: 'Ruta', historico: 'Histórico' }
 const SCENE_CHIPS = ['labels', 'metro', 'port', 'rain', 'accidents', 'fiware']
 
 export default function App() {
@@ -93,10 +96,11 @@ export default function App() {
   const [focus, setFocus] = useState(null)
   const [sheet, setSheet] = useState(false) // panel inferior en móvil
   const [sel, setSel] = useState({ from: 'aeroport', to: 'catalunya' })
-  const [layers, setLayers] = useState({ bld3d: true, terrain: TIER.key !== 'low', sat: false, fiware: true, rodalies: true, reports: true, res: true, urg: true, v16: true, tiles3d: false, bim: true, metro: true, trees: true, labels: true, traffic: true, accidents: true, alerts: true, rain: true, port: true, urb: false, agua: false, flota: false, bici: false, aire: true, sol: false })
+  const [layers, setLayers] = useState({ bld3d: true, terrain: TIER.key !== 'low', sat: false, fiware: true, rodalies: true, reports: true, res: true, urg: true, v16: true, tiles3d: false, bim: true, metro: true, trees: true, labels: true, traffic: true, accidents: true, alerts: true, rain: true, port: true, urb: false, agua: false, flota: false, bici: false, aire: true, sol: false, c15: false })
   const urbanisme = useUrbanisme(layers.urb)
   const agua = useAgua(layers.agua, liveRaw?.weather?.rain ?? 0)
   const aire = useAire()
+  const c15 = useC15(layers.c15 || tab === 'c15')
   const [sol, setSol] = useState(() => { const n = new Date(); return { dia: n.toLocaleDateString('sv-SE'), min: n.getHours() * 60 + n.getMinutes() } })
   const [solInfo, setSolInfo] = useState(null)
   const solT = useMemo(() => new Date(`${sol.dia}T00:00`).getTime() + sol.min * 60e3, [sol])
@@ -172,6 +176,7 @@ export default function App() {
     if (t === 'bici') setLayers((l) => ({ ...l, bici: true }))
     if (t === 'aire') setLayers((l) => ({ ...l, aire: true }))
     if (t === 'sol') setLayers((l) => ({ ...l, sol: true }))
+    if (t === 'c15') setLayers((l) => ({ ...l, c15: true }))
   }
   const renderTab = (t) => (
     t === 'fuentes' ? <SourcesPanel live={live} mode={mode} hist={hist} paused={paused} onResume={resume} />
@@ -183,6 +188,7 @@ export default function App() {
     : t === 'flota' ? <FlotaPanel fl={flota} onFocus={onFocus} enabled={layers.flota} onEnable={() => setLayers((l) => ({ ...l, flota: true }))} />
     : t === 'bici' ? <BiciPanel bici={bici} enabled={layers.bici} onEnable={() => setLayers((l) => ({ ...l, bici: true }))} />
     : t === 'aire' ? <AirePanel aire={aire} onFocus={onFocus} />
+    : t === 'c15' ? <C15Panel c15={c15} enabled={layers.c15} onEnable={() => setLayers((l) => ({ ...l, c15: true }))} />
     : t === 'sol' ? <SolPanel sol={sol} setSol={setSol} info={solInfo} enabled={layers.sol} onEnable={() => setLayers((l) => ({ ...l, sol: true }))} temp={liveRaw?.weather?.temp} />
     : t === 'ruta' ? <RoutePanel sel={sel} setSel={setSel} route={route} live={live} />
     : t === 'historico' ? <Panel data={data} hour={hour} onPick={setHour} />
@@ -249,7 +255,7 @@ export default function App() {
           ) : (
             <Suspense fallback={<div className="gate"><div className="card">Cargando vista…</div></div>}>
               {view === 'map' ? (
-                <MapTwin data={data} hour={hour} layers={layers} live={live} emergency={emergency} residus={layers.res ? residus : null} resFraccio={resFraccio} urbanisme={urbanisme} onUrbPick={(p) => { urbanisme.tria(p); setTab('urb') }} agua={layers.agua ? agua : null} onAguaPick={(c) => { agua.setSel(c); if (!layers.urb) setTab('agua') }} flota={layers.flota ? flota : null} onFlotaPick={(id) => { flota.setSelId(id); setTab('flota') }} focus={focus} route={tab === 'ruta' ? route : null} tilesUrl={TILES3D_URL} googleKey={GOOGLE_KEY} tier={TIER.key} exportar={exportar} onCerrarExportar={() => setExportar(false)} bici={bici} solT={solT} onSolInfo={onSolInfo}
+                <MapTwin data={data} hour={hour} layers={layers} live={live} emergency={emergency} residus={layers.res ? residus : null} resFraccio={resFraccio} urbanisme={urbanisme} onUrbPick={(p) => { urbanisme.tria(p); setTab('urb') }} agua={layers.agua ? agua : null} onAguaPick={(c) => { agua.setSel(c); if (!layers.urb) setTab('agua') }} flota={layers.flota ? flota : null} onFlotaPick={(id) => { flota.setSelId(id); setTab('flota') }} focus={focus} route={tab === 'ruta' ? route : null} tilesUrl={TILES3D_URL} googleKey={GOOGLE_KEY} tier={TIER.key} exportar={exportar} onCerrarExportar={() => setExportar(false)} bici={bici} solT={solT} onSolInfo={onSolInfo} c15={c15}
                   picking={picking} onPick={(p) => { setPicking(false); setReportPoint(p) }} />
               ) : (
                 <ThreeTwin data={data} hour={hour} layers={layers} live={live} />
@@ -300,6 +306,7 @@ export default function App() {
             <button className={tab === 'bici' ? 'on' : ''} onClick={() => goTab('bici')}>Bici</button>
             <button className={tab === 'aire' ? 'on' : ''} onClick={() => goTab('aire')}>Aire</button>
             <button className={tab === 'sol' ? 'on' : ''} onClick={() => goTab('sol')}>Sol</button>
+            <button className={tab === 'c15' ? 'on' : ''} onClick={() => goTab('c15')}>15 min</button>
             <button className={tab === 'ruta' ? 'on' : ''} onClick={() => setTab('ruta')}>Ruta</button>
             <button className={tab === 'historico' ? 'on' : ''} onClick={() => setTab('historico')}>Histórico</button>
           </nav>

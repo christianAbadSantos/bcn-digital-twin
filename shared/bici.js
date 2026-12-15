@@ -5,8 +5,8 @@ const R = 6371008.8
 const K = (Math.PI / 180) * R // metros por grado de latitud
 const LON0 = 2.17, LAT0 = 41.39 // centro de Barcelona: proyección plana local, error < 0,1 % en la ciudad
 const CX = Math.cos((LAT0 * Math.PI) / 180)
-const aXY = ([lon, lat]) => [(lon - LON0) * K * CX, (lat - LAT0) * K]
-const aLL = ([x, y]) => [LON0 + x / (K * CX), LAT0 + y / K]
+export const aXY = ([lon, lat]) => [(lon - LON0) * K * CX, (lat - LAT0) * K]
+export const aLL = ([x, y]) => [LON0 + x / (K * CX), LAT0 + y / K]
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 // ---- tarea 1 · datos de la red
@@ -43,7 +43,7 @@ function trocear(xy, paso) {
 // ---- tarea 3 · huecos de la red
 
 // punto dentro de un Polygon o MultiPolygon de GeoJSON ya pasado a XY (regla par-impar, respeta los agujeros)
-function dentro(p, poligonos) {
+export function dentro(p, poligonos) {
   for (const anillos of poligonos) {
     let c = false
     for (const r of anillos) {
@@ -56,7 +56,7 @@ function dentro(p, poligonos) {
   }
   return false
 }
-const poligonosXY = (g) => (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map((pol) => pol.map((r) => r.map(aXY)))
+export const poligonosXY = (g) => (g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates]).map((pol) => pol.map((r) => r.map(aXY)))
 
 function distSeg(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy
