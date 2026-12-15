@@ -861,3 +861,13 @@ input[type=range] { accent-color: var(--acc); }
 .esc-tab { width: 100%; font-size: 12.5px; border-collapse: collapse; }
 .esc-tab td { padding: 4px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .linkbtn { background: none; border: none; color: #184f95; cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
+
+/* Pregunta al gemelo */
+.preg-hilo { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.preg-q { align-self: flex-end; background: #184f95; color: #fff; border-radius: 12px 12px 2px 12px; padding: 6px 10px; font-size: 13px; margin-left: 30px; }
+.preg-a { background: var(--inset); border-radius: 12px 12px 12px 2px; padding: 8px 10px; font-size: 13px; line-height: 1.45; margin-right: 20px; white-space: pre-wrap; }
+.preg-ej { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+.preg-ej button { text-align: left; font-size: 12.5px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); cursor: pointer; }
+.preg-ej button:disabled { opacity: 0.5; cursor: default; }
+.preg-form { display: flex; gap: 6px; margin: 8px 0; }
+.preg-form input { flex: 1; font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }

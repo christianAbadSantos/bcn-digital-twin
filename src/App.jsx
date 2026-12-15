@@ -31,6 +31,8 @@ import SolPanel from './SolPanel.jsx'
 import C15Panel from './C15Panel.jsx'
 import { useC15 } from './useC15.js'
 import EscenarioPanel from './EscenarioPanel.jsx'
+import PreguntaPanel from './PreguntaPanel.jsx'
+import { contextoGemelo } from '../shared/pregunta.js'
 import { celdasGanadas, conServicio, resumen15, sinCeldasLejos } from '../shared/escenario.js'
 import { grafoCarriles, longitudM, rutaBici } from '../shared/bici.js'
 import { PLACES } from './geo.js'
@@ -76,7 +78,7 @@ const CHIPS = {
   port: 'Puerto',
 }
 const AGUA_PANELS = { lluvia: 'Lluvia', balance: 'Balance de caudales', causa: 'Causa → efecto', corte: 'Corte A–A' }
-const TAB_NOM = { fuentes: 'Fuentes', alertas: 'Alertas', urg: 'Urgencias', res: 'Residuos', urb: 'Urbanismo', agua: 'Agua y lluvia', flota: 'Flota', bici: 'Bici', aire: 'Aire', sol: 'Sol', c15: '15 min', esc: 'Escenarios', ruta: 'Ruta', historico: 'Histórico' }
+const TAB_NOM = { fuentes: 'Fuentes', alertas: 'Alertas', urg: 'Urgencias', res: 'Residuos', urb: 'Urbanismo', agua: 'Agua y lluvia', flota: 'Flota', bici: 'Bici', aire: 'Aire', sol: 'Sol', c15: '15 min', esc: 'Escenarios', ia: 'Pregunta', ruta: 'Ruta', historico: 'Histórico' }
 const SCENE_CHIPS = ['labels', 'metro', 'port', 'rain', 'accidents', 'fiware']
 
 export default function App() {
@@ -104,13 +106,13 @@ export default function App() {
   const urbanisme = useUrbanisme(layers.urb)
   const agua = useAgua(layers.agua, liveRaw?.weather?.rain ?? 0)
   const aire = useAire()
-  const c15 = useC15(layers.c15 || tab === 'c15' || tab === 'esc')
+  const c15 = useC15(layers.c15 || tab === 'c15' || tab === 'esc' || tab === 'ia')
   const [esc, setEsc] = useState({ items: [], tool: null }) // escenario what-if
   const [sol, setSol] = useState(() => { const n = new Date(); return { dia: n.toLocaleDateString('sv-SE'), min: n.getHours() * 60 + n.getMinutes() } })
   const [solInfo, setSolInfo] = useState(null)
   const solT = useMemo(() => new Date(`${sol.dia}T00:00`).getTime() + sol.min * 60e3, [sol])
   const onSolInfo = useCallback((i) => setSolInfo((p) => ({ ...i, curva: i.curva ?? p?.curva })), [])
-  const bici = useBici(layers.bici || tab === 'bici' || tab === 'ruta' || tab === 'esc')
+  const bici = useBici(layers.bici || tab === 'bici' || tab === 'ruta' || tab === 'esc' || tab === 'ia')
   const flota = useFlota(layers.flota || tab === 'flota', liveRaw?.zones, emergency.beacons)
   // la fuente FIWARE se añade al resto (aparece en el panel Fuentes aunque no esté configurada)
   const live = useMemo(() => (liveRaw ? { ...liveRaw, alerts: [...liveRaw.alerts, ...aire.avisos], sources: [...liveRaw.sources, rodalies.source, fiware.source, reports.source, ...emergency.sources, residus.source, flota.source, aire.source], fiware, rodalies, reports, aire } : null), [liveRaw, fiware, rodalies, reports, emergency.sources, residus.source, flota.source, aire])
@@ -221,6 +223,7 @@ export default function App() {
     : t === 'flota' ? <FlotaPanel fl={flota} onFocus={onFocus} enabled={layers.flota} onEnable={() => setLayers((l) => ({ ...l, flota: true }))} />
     : t === 'bici' ? <BiciPanel bici={bici} enabled={layers.bici} onEnable={() => setLayers((l) => ({ ...l, bici: true }))} />
     : t === 'aire' ? <AirePanel aire={aire} onFocus={onFocus} />
+    : t === 'ia' ? <PreguntaPanel contexto={() => contextoGemelo(live, { c15: c15.datos, bici: bici.cob && { km: bici.red?.km, distritos: bici.cob.distritos }, sol: layers.sol ? solInfo : null })} />
     : t === 'esc' ? <EscenarioPanel esc={esc} setEsc={setEsc} res={escRes} cargando={!c15.datos || !bici.cob} rutaNom={rutaNom} />
     : t === 'c15' ? <C15Panel c15={c15} enabled={layers.c15} onEnable={() => setLayers((l) => ({ ...l, c15: true }))} />
     : t === 'sol' ? <SolPanel sol={sol} setSol={setSol} info={solInfo} enabled={layers.sol} onEnable={() => setLayers((l) => ({ ...l, sol: true }))} temp={liveRaw?.weather?.temp} />
@@ -342,6 +345,7 @@ export default function App() {
             <button className={tab === 'sol' ? 'on' : ''} onClick={() => goTab('sol')}>Sol</button>
             <button className={tab === 'c15' ? 'on' : ''} onClick={() => goTab('c15')}>15 min</button>
             <button className={tab === 'esc' ? 'on' : ''} onClick={() => setTab('esc')}>Escenarios</button>
+            <button className={tab === 'ia' ? 'on' : ''} onClick={() => setTab('ia')}>Pregunta</button>
             <button className={tab === 'ruta' ? 'on' : ''} onClick={() => setTab('ruta')}>Ruta</button>
             <button className={tab === 'historico' ? 'on' : ''} onClick={() => setTab('historico')}>Histórico</button>
           </nav>
