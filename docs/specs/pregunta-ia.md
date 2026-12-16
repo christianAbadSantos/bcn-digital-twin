@@ -12,13 +12,13 @@ El gemelo tiene ya muchas capas: aire, alertas, bici, 15 minutos, sol, tráfico.
    - no lleva series ni textos largos;
    - no lleva ningún dato personal.
 3. **`/api/pregunta`** (Pages Function):
-   - recibe la pregunta y el contexto y llama a Claude (Claude Opus 5.5, esfuerzo bajo, como mucho 2.000 tokens de respuesta) con un sistema fijo;
+   - recibe la pregunta y el contexto y llama a un modelo abierto en Cloudflare Workers AI (Llama 3.3 70B, como mucho 600 tokens de respuesta) con un sistema fijo;
+   - corre en la misma cuenta de Cloudflare que el gemelo: sin proveedor externo ni claves de API, y con cuota gratuita diaria;
    - el sistema le pide contestar solo con esos datos, decir cuándo algo no está o es simulado y de cuándo es el dato;
-   - si el modelo declina, se reintenta con otro en la misma llamada (`fallbacks`).
 4. **Control del gasto:**
    - solo con sesión iniciada (Clerk, como los reportes);
    - pregunta de 500 caracteres como máximo y contexto de 30.000 como máximo;
-   - sin la clave `ANTHROPIC_API_KEY` en Cloudflare, la pestaña avisa de que no está activo.
+   - sin el binding de Workers AI (`AI`) en Cloudflare, la pestaña avisa de que no está activo.
 
 ## Fuera de alcance
 
@@ -38,5 +38,5 @@ El gemelo tiene ya muchas capas: aire, alertas, bici, 15 minutos, sol, tráfico.
    - la validación rechaza preguntas vacías, de más de 500 caracteres o con más de 30.000 de contexto.
 
    Sin dependencias.
-2. **Función:** `functions/api/pregunta.js`, con la sesión de Clerk, el SDK oficial de Anthropic, la gestión de `refusal` y los errores por tipo. *Prueba:* se empaqueta con wrangler. Con la clave puesta, en el sitio desplegado, una pregunta sobre el aire devuelve una respuesta que cita la hora del dato. Depende de la tarea 1.
+2. **Función:** `functions/api/pregunta.js`, con la sesión de Clerk, el binding `env.AI` y el aviso cuando se acaba la cuota. *Prueba:* se empaqueta con esbuild. Con el binding puesto, en el sitio desplegado, una pregunta sobre el aire devuelve una respuesta que cita la hora del dato. Depende de la tarea 1.
 3. **Pestaña:** `src/PreguntaPanel.jsx`. *Prueba:* en el navegador, sin sesión pide iniciarla, y sin clave avisa de que no está activo. Depende de la tarea 2.

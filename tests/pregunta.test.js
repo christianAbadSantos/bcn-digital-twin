@@ -43,3 +43,13 @@ describe('validar la pregunta', () => {
     expect(validarPregunta('hola', 'x'.repeat(30001)).ok).toBe(false)
   })
 })
+
+import { textoDe } from '../functions/api/pregunta.js'
+describe('textoDe (respuesta de Workers AI)', () => {
+  it('lee { response }, el formato de OpenAI y textos sueltos', () => {
+    expect(textoDe({ response: ' Hola ' })).toBe('Hola')
+    expect(textoDe({ choices: [{ message: { content: 'Adiós' } }] })).toBe('Adiós')
+    expect(textoDe('x')).toBe('x')
+    expect(textoDe(null)).toBe('')
+  })
+})

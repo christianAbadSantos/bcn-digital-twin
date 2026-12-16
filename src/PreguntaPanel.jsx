@@ -1,5 +1,5 @@
 // Pestaña «Pregunta» (spec: docs/specs/pregunta-ia.md): preguntas en lenguaje natural sobre el estado del gemelo.
-// El navegador resume lo que el gemelo sabe ahora (shared/pregunta.js) y /api/pregunta se lo pasa a Claude.
+// El navegador resume lo que el gemelo sabe ahora (shared/pregunta.js) y /api/pregunta se lo pasa a un modelo abierto en Workers AI.
 import React, { useEffect, useState } from 'react'
 import { Show, SignInButton, useAuth } from '@clerk/react'
 
@@ -36,12 +36,12 @@ export default function PreguntaPanel({ contexto }) {
   return (
     <div className="panel-body preg">
       <h2>Pregunta al gemelo</h2>
-      <p className="muted">Pregunta en tu idioma. Un modelo de IA (Claude) contesta con los datos que el gemelo tiene ahora mismo: aire, alertas, bici, 15 minutos, sol y tiempo. Si un dato no está, te lo dice.</p>
+      <p className="muted">Pregunta en tu idioma. Un modelo de IA abierto contesta con los datos que el gemelo tiene ahora mismo: aire, alertas, bici, 15 minutos, sol y tiempo. Si un dato no está, te lo dice.</p>
 
-      {enabled === false && <p className="err">El asistente no está activo en este despliegue (falta la clave de la API en el servidor).</p>}
+      {enabled === false && <p className="err">El asistente no está activo en este despliegue (falta conectar Workers AI en Cloudflare).</p>}
 
       <Show when="signed-out">
-        <p className="muted">Para no gastar la clave desde fuera, hace falta iniciar sesión.</p>
+        <p className="muted">Para no gastar la cuota desde fuera, hace falta iniciar sesión.</p>
         <SignInButton mode="modal"><button className="btn">Iniciar sesión</button></SignInButton>
       </Show>
 
@@ -65,7 +65,7 @@ export default function PreguntaPanel({ contexto }) {
           <button className="btn" disabled={!enabled || cargando || !q.trim()}>Preguntar</button>
         </form>
       </Show>
-      <p className="note">Cada pregunta manda al servidor un resumen de los datos del gemelo (no datos personales) y se contesta con Claude Opus 5.5 de Anthropic. Las respuestas pueden equivocarse: comprueba en el mapa lo importante.</p>
+      <p className="note">Cada pregunta manda al servidor un resumen de los datos del gemelo (no datos personales) y lo contesta Llama 3.3 70B, un modelo abierto que corre en Cloudflare Workers AI, en la misma infraestructura que el gemelo. Las respuestas pueden equivocarse: comprueba en el mapa lo importante.</p>
     </div>
   )
 }

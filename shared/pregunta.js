@@ -1,5 +1,5 @@
 // Pregunta al gemelo (spec: docs/specs/pregunta-ia.md): el navegador resume el estado del gemelo en un JSON
-// compacto y lo manda con la pregunta a /api/pregunta, que se lo da a Claude. Nada de series ni textos largos.
+// compacto y lo manda con la pregunta a /api/pregunta, que se lo da al modelo (Workers AI). Nada de series ni textos largos.
 import { BANDAS } from './aire.js'
 
 const corta = (s, n) => String(s ?? '').slice(0, n)
