@@ -34,6 +34,8 @@ describe('comprobaciones', () => {
   it('los ficheros de datos caducan a los 21 días', () => {
     expect(revisa('datos-ciudad15', { fecha: '2026-12-15', celdas: [1] })).toBeNull()
     expect(revisa('datos-ciudad15', { fecha: '2026-11-30', celdas: [1] })).toMatch(/30 días/)
+    expect(revisa('datos-bici', { fecha: '2026-11-01', tramos: [1] })).toBeNull()
+    expect(revisa('datos-bici', { fecha: '2026-09-01', tramos: [1] })).toMatch(/actualizar-datos.mjs bici/)
     expect(revisa('datos-residus', { generat: '2026-12-29T10:00:00Z', punts: [1] })).toBeNull()
   })
   it('una respuesta sin la forma esperada da un motivo, no una excepción', () => {

@@ -1,4 +1,4 @@
-# Cada lunes regenera los datos de OpenStreetMap y Open Data BCN. Solo se publica lo que pasa los controles,
+# Cada lunes regenera los datos de OpenStreetMap. El carril bici no: Open Data BCN rechaza los servidores de GitHub. Solo se publica lo que pasa los controles,
 # los tests y la compilación (spec: docs/specs/agente-vigilante.md).
 name: Datos
 
@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: node scripts/actualizar-datos.mjs --avisar
+      - run: node scripts/actualizar-datos.mjs ciudad15 residus --avisar
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - run: npm ci
@@ -39,6 +39,6 @@ jobs:
           if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Datos: actualización semanal de OpenStreetMap y Open Data BCN"
+          git commit -m "Datos: actualización semanal de OpenStreetMap"
           git pull --rebase origin main
           git push origin HEAD:main

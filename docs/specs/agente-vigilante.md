@@ -9,7 +9,8 @@ El gemelo depende de unas quince fuentes y servicios. Si una se cae, los datos s
 1. **Vigilancia cada hora** (GitHub Actions, sin IA): páginas, API propias, fuentes externas, base de datos y antigüedad de los datos. Mira el contenido, no solo el código 200, y prueba tres veces antes de dar algo por caído.
 2. **Avisos:** una issue por problema, asignada al dueño para que GitHub mande el email. No se repite mientras siga abierta y se cierra sola cuando se arregla.
 3. **Bases de datos:**
-   - los datos de OpenStreetMap y Open Data BCN (carril bici, 15 minutos, residuos) se regeneran cada lunes;
+   - los datos de OpenStreetMap (15 minutos y contenedores) se regeneran cada lunes;
+   - el carril bici se baja desde un ordenador normal, porque Open Data BCN responde 403 a los servidores de GitHub; se avisa si pasa de 90 días;
    - solo se publican si pasan los controles; si no, se queda el fichero anterior y se avisa;
    - D1 crea su tabla sola si falta y borra lo que pasa de 7 días en cada escritura.
 4. **Fusión automática:** los PR de los agentes (ramas `claude/…`, del dueño, en este repositorio) se fusionan si pasa la CI. Después se comprueban la CI de main, el despliegue y la web; si algo se rompe, se revierte solo y se avisa.

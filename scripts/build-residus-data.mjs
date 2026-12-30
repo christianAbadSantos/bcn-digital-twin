@@ -56,29 +56,44 @@ for (const e of osm.elements) {
 }
 console.log('puntos de contenedores:', punts.length, 'contenedores:', punts.reduce((s, p) => s + ORDER.filter((_, i) => p[3] & (1 << i)).length, 0))
 
+// Open Data BCN rechaza con un 403 las peticiones desde los servidores de GitHub. Los puntos verdes casi no cambian
+// y los críticos son de 2018: si no responde, se conservan los publicados y solo se renuevan los contenedores.
+const publicado = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {}
+async function oPublicado(campo, descargar) {
+  try { return await descargar() } catch (e) {
+    if (!publicado[campo]?.length) throw e
+    console.log(`${campo}: se conservan los publicados (${e.message})`)
+    return publicado[campo]
+  }
+}
+
 // --- puntos verdes (Open Data BCN)
 const PV = {
   zona: 'https://opendata-ajuntament.barcelona.cat/data/dataset/909d9d08-4d70-436f-81fc-b4e317d172f5/resource/01b09ae3-c361-4dfd-a048-36c16134e21d/download',
   barri: 'https://opendata-ajuntament.barcelona.cat/data/dataset/14e9f5c9-8c98-47d5-84b6-99214de13336/resource/523e4bd0-88db-42fe-8d27-a49864377023/download',
 }
-const puntsVerds = []
-for (const [tipus, url] of Object.entries(PV)) {
-  const j = JSON.parse((await (await get(url)).text()).replace(/^﻿/, ''))
-  for (const x of j) {
-    const g = x.geo_epgs_4326_latlon
-    if (!g?.lat) continue
-    puntsVerds.push({ nom: x.name, tipus, barri: x.addresses?.[0]?.neighborhood_name || '', lon: Math.round(g.lon * 1e5) / 1e5, lat: Math.round(g.lat * 1e5) / 1e5 })
+const puntsVerds = await oPublicado('puntsVerds', async () => {
+  const puntsVerds = []
+  for (const [tipus, url] of Object.entries(PV)) {
+    const j = JSON.parse((await (await get(url)).text()).replace(/^﻿/, ''))
+    for (const x of j) {
+      const g = x.geo_epgs_4326_latlon
+      if (!g?.lat) continue
+      puntsVerds.push({ nom: x.name, tipus, barri: x.addresses?.[0]?.neighborhood_name || '', lon: Math.round(g.lon * 1e5) / 1e5, lat: Math.round(g.lat * 1e5) / 1e5 })
+    }
   }
-}
+  return puntsVerds
+})
 console.log('puntos verdes:', puntsVerds.length)
 
 // --- puntos críticos de limpieza (Open Data BCN, diciembre 2018: el último publicado)
 const PC = 'https://opendata-ajuntament.barcelona.cat/data/dataset/a7b28432-d27b-4c7c-ba9f-b8936a3d8f6f/resource/b2829697-092d-46df-a852-58dd2d9da107/download/5.-dadesoddesembre.csv'
+const puntsCritics = await oPublicado('puntsCritics', async () => {
 const csv = (await (await get(PC)).text()).replace(/^﻿/, '').trim().split(/\r?\n/)
 const head = csv[0].split(',')
 const col = (n) => head.findIndex((h) => h === n)
 const estatCols = head.map((h, i) => [h, i]).filter(([h]) => /^Estat_/.test(h)).map(([, i]) => i)
-const puntsCritics = csv.slice(1).map((l) => l.split(',')).filter((c) => Number(c[col('Latitud')])).map((c) => {
+return csv.slice(1).map((l) => l.split(',')).filter((c) => Number(c[col('Latitud')])).map((c) => {
   const estats = estatCols.map((i) => Number(c[i])).filter((v) => Number.isFinite(v))
   return {
     id: Number(c[col('Número_punt_crític')]),
@@ -91,6 +106,7 @@ const puntsCritics = csv.slice(1).map((l) => l.split(',')).filter((c) => Number(
     estat: estats[estats.length - 1] ?? null, // índice de suciedad de la última visita (más alto = peor)
     tendencia: estats.length > 1 ? Math.round((estats[estats.length - 1] - estats[0]) * 10) / 10 : 0,
   }
+})
 })
 console.log('puntos críticos de limpieza:', puntsCritics.length)
 

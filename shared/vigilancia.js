@@ -5,17 +5,18 @@ export const DUENO = 'christianAbadSantos'
 export const BOT = 'github-actions[bot]'
 const DIA = 86400e3
 const MAX_DIAS_DATOS = 21 // se regeneran cada semana: tres fallos seguidos
+const MAX_DIAS_BICI = 90 // cambia poco y solo se puede bajar desde un ordenador normal
 
 const lista = (x) => Array.isArray(x) && x.length > 0
 const titulo = (t) => (html) => (String(html ?? '').includes(`<title>${t}`) ? null : `la página no tiene el título «${t}»`)
 const contiene = (t) => (txt) => (String(txt ?? '').includes(t) ? null : `el fichero no contiene «${t}»`)
 const horaBcn = (ms) => Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Madrid' }).format(ms))
-const alDia = (campo, contenido) => (d, ahora) => {
+const alDia = (campo, contenido, max = MAX_DIAS_DATOS, que = 'se renuevan cada semana') => (d, ahora) => {
   if (!lista(d?.[contenido])) return `el fichero no trae «${contenido}»`
   const t = Date.parse(d[campo])
   if (!Number.isFinite(t)) return 'el fichero no dice de qué fecha es'
   const dias = Math.floor((ahora - t) / DIA)
-  return dias > MAX_DIAS_DATOS ? `los datos tienen ${dias} días y se renuevan cada semana` : null
+  return dias > max ? `los datos tienen ${dias} días: ${que}` : null
 }
 
 // valida(dato, ahora) → null si está bien o el motivo del fallo.
@@ -52,7 +53,7 @@ export const COMPROBACIONES = [
   { id: 'mapa', nombre: 'Mapa base (OpenFreeMap)', url: 'https://tiles.openfreemap.org/planet', valida: (d) => (lista(d?.tiles) ? null : 'no devuelve las teselas') },
   { id: 'residus', nombre: 'API de residuos y su SQL Server', url: 'https://residus-bcn.runasp.net/api/kpis', valida: (d) => (d?.contenidors > 0 ? null : 'la API no devuelve contenedores') },
   { id: 'datos-ciudad15', nombre: 'Datos de la ciudad de 15 minutos', url: `${WEB}/data/ciudad15.json`, valida: alDia('fecha', 'celdas') },
-  { id: 'datos-bici', nombre: 'Datos del carril bici', url: `${WEB}/data/carril-bici.json`, valida: alDia('fecha', 'tramos') },
+  { id: 'datos-bici', nombre: 'Datos del carril bici', url: `${WEB}/data/carril-bici.json`, valida: alDia('fecha', 'tramos', MAX_DIAS_BICI, 'ejecuta «node scripts/actualizar-datos.mjs bici» en tu ordenador') },
   { id: 'datos-residus', nombre: 'Datos de contenedores', url: `${WEB}/data/residus.json`, valida: alDia('generat', 'punts') },
   {
     // va la última: la visita a /api/state de arriba escribe la fila de este minuto

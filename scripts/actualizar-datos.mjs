@@ -1,6 +1,7 @@
 // Regenera los datos abiertos del gemelo y se queda solo con los que pasan los controles
 // (spec: docs/specs/agente-vigilante.md). Si algo falla, deja el fichero que había.
-//   node scripts/actualizar-datos.mjs [--avisar]
+//   node scripts/actualizar-datos.mjs [bici ciudad15 residus] [--avisar]     (sin nombres, los tres)
+// El carril bici solo se puede bajar desde un ordenador normal: Open Data BCN rechaza los servidores de GitHub.
 import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { validarDatos } from '../shared/vigilancia.js'
@@ -37,7 +38,9 @@ async function actualizar(id) {
 }
 
 // bici sale de otro servidor; las dos de Overpass van una detrás de otra para no saturarlo
-const [bici, osm] = await Promise.all([actualizar('bici'), (async () => [await actualizar('ciudad15'), await actualizar('residus')])()])
-const res = [bici, ...osm]
+const pedidas = process.argv.slice(2).filter((a) => !a.startsWith('--'))
+const toca = (id) => !pedidas.length || pedidas.includes(id)
+const enOrden = async (ids) => { const r = []; for (const id of ids.filter(toca)) r.push(await actualizar(id)); return r }
+const res = (await Promise.all([enOrden(['bici']), enOrden(['ciudad15', 'residus'])])).flat()
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, res.map((r) => `- ${r.ok ? '✅' : '❌'} ${r.nombre}${r.ok ? '' : `: ${r.motivo}`}\n`).join(''))
 if (process.argv.includes('--avisar')) await avisar(res)
