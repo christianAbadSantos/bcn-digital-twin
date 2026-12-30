@@ -5,6 +5,11 @@ name: Vigilancia
 on:
   schedule:
     - cron: '17 * * * *'
+  # el reloj de GitHub se retrasa o se salta horas: también después de cada cambio publicado
+  workflow_run:
+    workflows: [CI, Datos]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
   push:
     branches: [main]
