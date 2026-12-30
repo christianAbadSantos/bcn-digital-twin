@@ -35,7 +35,7 @@ describe('comprobaciones', () => {
     expect(revisa('datos-ciudad15', { fecha: '2026-12-15', celdas: [1] })).toBeNull()
     expect(revisa('datos-ciudad15', { fecha: '2026-11-30', celdas: [1] })).toMatch(/30 días/)
     expect(revisa('datos-bici', { fecha: '2026-11-01', tramos: [1] })).toBeNull()
-    expect(revisa('datos-bici', { fecha: '2026-09-01', tramos: [1] })).toMatch(/actualizar-datos.mjs bici/)
+    expect(revisa('datos-bici', { fecha: '2026-09-01', tramos: [1] })).toMatch(/publicar-carril-bici/)
     expect(revisa('datos-residus', { generat: '2026-12-29T10:00:00Z', punts: [1] })).toBeNull()
   })
   it('una respuesta sin la forma esperada da un motivo, no una excepción', () => {
@@ -49,6 +49,10 @@ describe('decidirAvisos', () => {
     const r = decidirAvisos([{ id: 'web', ok: false }, { id: 'aire', ok: false }, { id: 'v16', ok: true }], [issue(1, 'aire'), issue(2, 'v16')])
     expect(r.abrir.map((x) => x.id)).toEqual(['web'])
     expect(r.cerrar.map((x) => x.number)).toEqual([2])
+  })
+  it('si los datos del carril bici están al día, cierra también el aviso de su actualización', () => {
+    expect(decidirAvisos([{ id: 'datos-bici', ok: true }], [issue(1, 'actualizar-bici'), issue(3, 'actualizar-residus')]).cerrar.map((x) => x.number)).toEqual([1])
+    expect(decidirAvisos([{ id: 'datos-bici', ok: false }], [issue(1, 'actualizar-bici')]).cerrar).toEqual([])
   })
   it('no cierra issues de otras personas ni de cosas que no se han mirado', () => {
     const r = decidirAvisos([{ id: 'v16', ok: true }], [issue(3, 'v16', 'otra'), issue(4, 'fusion-9'), { number: 5, body: null, user: null }])

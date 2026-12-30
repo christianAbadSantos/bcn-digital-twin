@@ -44,3 +44,4 @@ const enOrden = async (ids) => { const r = []; for (const id of ids.filter(toca)
 const res = (await Promise.all([enOrden(['bici']), enOrden(['ciudad15', 'residus'])])).flat()
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, res.map((r) => `- ${r.ok ? '✅' : '❌'} ${r.nombre}${r.ok ? '' : `: ${r.motivo}`}\n`).join(''))
 if (process.argv.includes('--avisar')) await avisar(res)
+else if (res.some((r) => !r.ok)) process.exitCode = 1 // sin avisos, que lo note quien lo ha lanzado

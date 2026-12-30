@@ -53,7 +53,7 @@ export const COMPROBACIONES = [
   { id: 'mapa', nombre: 'Mapa base (OpenFreeMap)', url: 'https://tiles.openfreemap.org/planet', valida: (d) => (lista(d?.tiles) ? null : 'no devuelve las teselas') },
   { id: 'residus', nombre: 'API de residuos y su SQL Server', url: 'https://residus-bcn.runasp.net/api/kpis', valida: (d) => (d?.contenidors > 0 ? null : 'la API no devuelve contenedores') },
   { id: 'datos-ciudad15', nombre: 'Datos de la ciudad de 15 minutos', url: `${WEB}/data/ciudad15.json`, valida: alDia('fecha', 'celdas') },
-  { id: 'datos-bici', nombre: 'Datos del carril bici', url: `${WEB}/data/carril-bici.json`, valida: alDia('fecha', 'tramos', MAX_DIAS_BICI, 'ejecuta «node scripts/actualizar-datos.mjs bici» en tu ordenador') },
+  { id: 'datos-bici', nombre: 'Datos del carril bici', url: `${WEB}/data/carril-bici.json`, valida: alDia('fecha', 'tramos', MAX_DIAS_BICI, 'falla la tarea mensual del ordenador, scripts/publicar-carril-bici.mjs') },
   { id: 'datos-residus', nombre: 'Datos de contenedores', url: `${WEB}/data/residus.json`, valida: alDia('generat', 'punts') },
   {
     // va la última: la visita a /api/state de arriba escribe la fila de este minuto
@@ -70,12 +70,15 @@ export const COMPROBACIONES = [
 // Cada issue lleva una marca oculta: así se sabe a qué problema corresponde aunque se le cambie el título.
 export const marca = (id) => `<!-- vigilancia:${id} -->`
 
+// El carril bici se actualiza fuera de GitHub: su aviso se cierra cuando los datos publicados están al día.
+const CIERRA_TAMBIEN = { 'datos-bici': ['actualizar-bici'] }
+
 export function decidirAvisos(resultados, issues) {
   const mias = issues.filter((i) => i.user?.login === BOT)
   const de = (id) => mias.filter((i) => (i.body || '').includes(marca(id)))
   return {
     abrir: resultados.filter((r) => !r.ok && !de(r.id).length),
-    cerrar: resultados.filter((r) => r.ok).flatMap((r) => de(r.id)),
+    cerrar: resultados.filter((r) => r.ok).flatMap((r) => [r.id, ...(CIERRA_TAMBIEN[r.id] || [])].flatMap(de)),
   }
 }
 
@@ -101,7 +104,7 @@ export function validarDatos(nombre, antes, despues) {
 }
 
 // Los frenos del sistema y las dependencias no los cambia un agente sin que lo vea una persona.
-const PROTEGIDOS = /^(\.|package(-lock)?\.json$|shared\/vigilancia\.js$|tests\/vigilancia\.test\.js$|scripts\/(vigilar|autofusion|actualizar-datos|_github)\.mjs$)|(^|\/)\.env|\.csproj$/
+const PROTEGIDOS = /^(\.|package(-lock)?\.json$|shared\/vigilancia\.js$|tests\/vigilancia\.test\.js$|scripts\/(vigilar|autofusion|actualizar-datos|publicar-carril-bici|_github)\.mjs$)|(^|\/)\.env|\.csproj$/
 
 export function puedeFusionar(pr, ficheros, repo) {
   const no = (motivo, revisar = false) => ({ ok: false, motivo, revisar })

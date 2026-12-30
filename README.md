@@ -164,7 +164,7 @@ Cada funcionalidad empieza por una spec en [docs/specs/](docs/specs/) con la [pl
 ### Se cuida solo
 
 - **Vigilancia** (cada hora): páginas, API, fuentes externas, base de datos y antigüedad de los datos. Cada problema abre una issue, que se cierra sola al arreglarse. También a mano: `node scripts/vigilar.mjs`.
-- **Datos** (cada lunes): regenera la ciudad de 15 minutos y los contenedores. El carril bici se actualiza con `node scripts/actualizar-datos.mjs bici`, porque Open Data BCN no admite los servidores de GitHub. Si la descarga llega a medias, se queda con lo que había y avisa.
+- **Datos** (cada lunes): regenera la ciudad de 15 minutos y los contenedores. El carril bici lo sube cada mes una tarea programada en un ordenador (`node scripts/publicar-carril-bici.mjs`), porque Open Data BCN no admite los servidores de GitHub. Si la descarga llega a medias, se queda con lo que había y avisa.
 - **Autofusión:** los PR de los agentes se fusionan si pasa la CI. Después comprueba el despliegue y la web, y revierte si algo se ha roto. Los que tocan dependencias, workflows o las reglas de vigilancia esperan a una persona.
 
 Spec: [agente-vigilante.md](docs/specs/agente-vigilante.md).
