@@ -1,0 +1,31 @@
+# Cada hora comprueba el gemelo publicado, sus fuentes y sus datos. Abre una issue por problema y la cierra
+# cuando se arregla (spec: docs/specs/agente-vigilante.md).
+name: Vigilancia
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vigilancia.yml']
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: vigilancia
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/vigilar.mjs --avisar
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

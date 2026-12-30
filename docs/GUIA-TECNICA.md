@@ -141,7 +141,7 @@ El backend son **Pages Functions**: la carpeta `functions/` se despliega sola co
 **D1 es opcional.** Sin D1, todo funciona igual y la fuente "SQL" aparece como "sin configurar". Para activarlo (los nombres de menú de Cloudflare pueden variar):
 
 1. *Storage & Databases → D1 SQL database → Create*, nombre `bcn-twin`.
-2. Abre su pestaña *Console*, pega el contenido de `db/schema.sql` y ejecútalo.
+2. La tabla se crea sola con la primera visita (es la de `db/schema.sql`).
 3. En tu proyecto de Pages: *Settings → Bindings → Add → D1 database*, variable `DB`, elige `bcn-twin`.
 4. Haz un nuevo despliegue (*Deployments → Retry deployment*).
 

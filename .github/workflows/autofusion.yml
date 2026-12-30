@@ -1,0 +1,45 @@
+# Fusiona los PR de los agentes (ramas claude/…) cuando pasa la CI, comprueba la web y revierte si algo se rompe
+# (spec: docs/specs/agente-vigilante.md). Siempre ejecuta el código de main, nunca el del PR.
+name: Autofusión
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  schedule:
+    - cron: '45 5,11,17,23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: write
+  checks: read
+
+concurrency:
+  group: publicar
+
+jobs:
+  fusionar:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'claude/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node scripts/autofusion.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

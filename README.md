@@ -159,7 +159,15 @@ Cada funcionalidad empieza por una spec en [docs/specs/](docs/specs/) con la [pl
 
 1. **Spec:** `/spec <idea>` en Claude Code entrevista, escribe la spec y la sube a main.
 2. **Issues:** una por tarea, con el título `[agente] …`, el enlace a la spec y sus dependencias (`Depende de #N`).
-3. **Agente:** el agente *Issues → PR* las recoge a las 8:00, 14:00 y 20:00. Hace cada tarea con TDD (test que falla, código, revisión) y abre un PR que cierra la issue. Nunca toca main: los PR se revisan y se fusionan a mano.
+3. **Agente:** el agente *Issues → PR* las recoge a las 8:00, 14:00 y 20:00. Hace cada tarea con TDD (test que falla, código, revisión) y abre un PR que cierra la issue.
+
+### Se cuida solo
+
+- **Vigilancia** (cada hora): páginas, API, fuentes externas, base de datos y antigüedad de los datos. Cada problema abre una issue, que se cierra sola al arreglarse. También a mano: `node scripts/vigilar.mjs`.
+- **Datos** (cada lunes): regenera el carril bici, la ciudad de 15 minutos y los contenedores. Si la descarga llega a medias, se queda con lo que había y avisa.
+- **Autofusión:** los PR de los agentes se fusionan si pasa la CI. Después comprueba el despliegue y la web, y revierte si algo se ha roto. Los que tocan dependencias, workflows o las reglas de vigilancia esperan a una persona.
+
+Spec: [agente-vigilante.md](docs/specs/agente-vigilante.md).
 
 ## Documentación
 
